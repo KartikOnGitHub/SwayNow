@@ -1,6 +1,7 @@
 import {
     collection,
     addDoc,
+    setDoc,
     updateDoc,
     doc,
     query,
@@ -46,6 +47,13 @@ export interface TrustScore {
     positiveCount: number;
 }
 
+// ── Ids ────────────────────────────────────────────────────
+// Join requests are stored under "<postId>_<senderUid>". The same string is
+// the chat id, so the security rules can check who belongs to a chat.
+export function chatIdFor(postId: string, senderUserId: string): string {
+    return `${postId}_${senderUserId}`;
+}
+
 // ── Join Requests ──────────────────────────────────────────
 
 export async function sendJoinRequest(
@@ -56,14 +64,11 @@ export async function sendJoinRequest(
     receiverUserId: string,
     receiverUserName?: string
 ): Promise<void> {
-    const existing = await getDocs(query(
-        collection(db, "requests"),
-        where("postId",        "==", postId),
-        where("senderUserId", "==", senderUserId),
-        where("status",        "==", "pending")
-    ));
-    if (!existing.empty) return;
-    await addDoc(collection(db, "requests"), {
+    // One request per person per plan. The id doubles as the chat id.
+    const ref = doc(db, "requests", chatIdFor(postId, senderUserId));
+    const existing = await getDoc(ref);
+    if (existing.exists()) return;
+    await setDoc(ref, {
         postId,
         postText: postText.slice(0, 120),
         senderUserId,
@@ -143,7 +148,7 @@ export async function blockUser(
         where("blockedUserId", "==", targetUserId)
     ));
     if (!existing.empty) return;
-    await addDoc(collection(db, "blocks"), {
+    await setDoc(doc(db, "blocks", `${currentUserId}_${targetUserId}`), {
         blockedBy: currentUserId,
         blockedUserId: targetUserId,
         blockedUserName: targetUserName,
@@ -252,7 +257,7 @@ export async function saveInteraction(
         });
         return;
     }
-    await addDoc(collection(db, "interactions"), {
+    await setDoc(doc(db, "interactions", `${postId}_${userId}`), {
         userId,
         otherUserId,
         postId,

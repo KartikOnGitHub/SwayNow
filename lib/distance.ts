@@ -21,10 +21,23 @@ function toRad(deg: number) {
 
 /**
  * Formats a km distance into a readable string.
- * < 1 km  → "340 m away"
- * >= 1 km → "2.4 km away"
+ * Post locations are snapped to a ~250 m grid, so very short distances are
+ * shown as a range instead of a falsely precise number.
+ * < 0.3 km → "< 300 m away"
+ * < 1 km   → "600 m away"
+ * >= 1 km  → "2.4 km away"
  */
 export function formatDistance(km: number): string {
-    if (km < 1) return `${Math.round(km * 1000)} m away`;
+    if (km < 0.3) return "< 300 m away";
+    if (km < 0.95) return `${Math.round(km * 10) * 100} m away`;
     return `${km.toFixed(1)} km away`;
+}
+
+/**
+ * Snaps a coordinate to a grid of 1/400 degree (~280 m north-south,
+ * ~170 m east-west in Berlin). Posts store this instead of the poster's
+ * exact GPS position, so nobody can pinpoint where someone lives.
+ */
+export function fuzzCoord(value: number): number {
+    return Math.round(value * 400) / 400;
 }

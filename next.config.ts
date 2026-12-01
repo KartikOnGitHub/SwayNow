@@ -6,9 +6,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
   },
-  typescript: { ignoreBuildErrors: true },
-  // Next 16 moved eslint config — disable lint during build via env instead
-  experimental: {},
+  // Type errors now fail the build, so a broken push never replaces the
+  // working site — Vercel keeps serving the last good deployment instead.
 };
 
 export default nextConfig;

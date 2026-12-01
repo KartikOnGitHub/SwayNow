@@ -4,8 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { onAuthStateChanged, User } from "firebase/auth";
 import {
-	collection, addDoc, query, where, orderBy,
-	onSnapshot, serverTimestamp, Timestamp, getDocs,
+	collection, addDoc, query, orderBy, doc, getDoc,
+	onSnapshot, serverTimestamp, Timestamp,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { blockUser, reportUser, saveInteraction, ReportReason, isBlockedEitherWay } from "@/lib/requests";
@@ -31,6 +31,7 @@ export default function ChatPage() {
 
 	const [user, setUser]               = useState<User | null>(null);
 	const [ready, setReady]             = useState(false); // true when auth + verify both done
+	const [access, setAccess]           = useState<"ok" | "pending" | "denied">("denied");
 	const [otherUserId, setOtherUserId] = useState("");
 	const [otherName, setOtherName]     = useState("");
 	const [messages, setMessages]       = useState<Message[]>([]);
@@ -55,33 +56,32 @@ export default function ChatPage() {
 
 			let resolvedOtherId = "";
 
-			// Now verify immediately while we have the user
+			// The join request is stored under the chat id. Only its two people
+			// can read it, so anyone else ends up on the "not available" screen.
 			try {
-				const snap = await getDocs(query(
-					collection(db, "requests"),
-					where("postId",       "==", postId),
-					where("senderUserId", "==", senderUserId),
-				));
-
-				if (!snap.empty) {
-					const req = snap.docs[0].data();
-					if (u.uid === senderUserId) {
-						resolvedOtherId = req.receiverUserId ?? "";
-						setOtherUserId(resolvedOtherId);
-						setOtherName(req.receiverUserName || resolvedOtherId.slice(0,6) || "");
-					} else {
-						resolvedOtherId = senderUserId;
-						setOtherUserId(resolvedOtherId);
-						setOtherName(req.senderUserName || senderUserId.slice(0,6) || "");
-					}
-				} else {
-					if (u.uid !== senderUserId) {
-						resolvedOtherId = senderUserId;
-						setOtherUserId(senderUserId);
-					}
+				const snap = await getDoc(doc(db, "requests", chatId));
+				const req = snap.exists() ? snap.data() : null;
+				const isSender   = req?.senderUserId === u.uid;
+				const isReceiver = req?.receiverUserId === u.uid;
+				if (!req || (!isSender && !isReceiver)) {
+					setAccess("denied");
+					setReady(true);
+					return;
 				}
+				if (isSender) {
+					resolvedOtherId = req.receiverUserId ?? "";
+					setOtherName(req.receiverUserName || "");
+				} else {
+					resolvedOtherId = req.senderUserId ?? "";
+					setOtherName(req.senderUserName || "");
+				}
+				setOtherUserId(resolvedOtherId);
+				setAccess(req.status === "accepted" ? "ok" : "pending");
 			} catch (e) {
 				console.error("Verify error:", e);
+				setAccess("denied");
+				setReady(true);
+				return;
 			}
 
 			// Check if EITHER party blocked the other (bidirectional)
@@ -99,11 +99,10 @@ export default function ChatPage() {
 
 	// Messages listener — starts once chatId is available
 	useEffect(() => {
-		if (!chatId || !ready) return;
+		if (!chatId || !ready || access !== "ok") return;
 
 		const q = query(
-			collection(db, "messages"),
-			where("chatId", "==", chatId),
+			collection(db, "chats", chatId, "messages"),
 			orderBy("createdAt", "asc")
 		);
 
@@ -118,22 +117,20 @@ export default function ChatPage() {
 			setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
 		}, (err) => {
 			console.error("Messages error:", err);
-			if (err.message?.includes("index")) {
-				setActionMsg("Index missing — check Firebase Console");
-			}
+			setActionMsg("Couldn't load messages. Check your connection and reopen the chat.");
 		});
 
 		return () => unsub();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [chatId, ready]);
+	}, [chatId, ready, access]);
 
 	const handleSend = async () => {
-		if (!user || !text.trim() || sending || blockState.blocked) return;
+		if (!user || !text.trim() || sending || blockState.blocked || access !== "ok") return;
 		setSending(true);
 		const msgText = text.trim();
 		setText("");
 		try {
-			await addDoc(collection(db, "messages"), {
+			await addDoc(collection(db, "chats", chatId, "messages"), {
 				chatId,
 				senderId:   user.uid,
 				senderName: user.displayName ?? "Anonymous",
@@ -148,6 +145,7 @@ export default function ChatPage() {
 		} catch (e) {
 			console.error(e);
 			setText(msgText);
+			setActionMsg("Message not sent — please try again.");
 		} finally {
 			setSending(false);
 		}
@@ -176,16 +174,38 @@ export default function ChatPage() {
 
 	const handleFeedback = async (met: boolean, positive: boolean) => {
 		if (!user || !otherUserId) return;
-		await saveInteraction(user.uid, otherUserId, postId, met, positive,
-			reviewText.trim() || undefined, user.displayName ?? "Anonymous");
-		setFeedbackDone(true);
-		setTimeout(() => setShowFeedback(false), 1500);
+		try {
+			await saveInteraction(user.uid, otherUserId, postId, met, positive,
+				reviewText.trim() || undefined, user.displayName ?? "Anonymous");
+			setFeedbackDone(true);
+			setTimeout(() => setShowFeedback(false), 1500);
+		} catch (e) {
+			console.error("Review failed:", e);
+			setShowFeedback(false);
+			setActionMsg("Couldn't save your review — please try again.");
+		}
 	};
 
 	if (!ready) return (
 		<main className="flex min-h-screen flex-col items-center justify-center bg-[#0B0B0F] gap-3">
 			<div className="w-5 h-5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
 			<p className="text-xs text-[#52525B]">Loading chat…</p>
+		</main>
+	);
+
+	if (access !== "ok") return (
+		<main className="flex min-h-screen flex-col items-center justify-center bg-[#0B0B0F] text-white px-6 text-center gap-3">
+			<div className="text-4xl">{access === "pending" ? "⏳" : "🔒"}</div>
+			<h1 className="text-lg font-semibold">
+				{access === "pending" ? "Waiting for a reply" : "This chat isn't available"}
+			</h1>
+			<p className="text-sm text-[#A1A1AA] max-w-xs">
+				{access === "pending"
+					? "The chat opens as soon as your request is accepted."
+					: "Chats are private to the two people in an accepted plan."}
+			</p>
+			<button onClick={() => router.push("/app")}
+			        className="mt-2 text-sm text-blue-400 hover:text-blue-300">Back to SwayNow</button>
 		</main>
 	);
 

@@ -8,11 +8,11 @@ import {
     onAuthStateChanged, User,
 } from "firebase/auth";
 import {
-    collection, addDoc, query, orderBy, where,
+    collection, addDoc, query, orderBy, where, limit,
     onSnapshot, serverTimestamp, Timestamp,
 } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
-import { getDistanceKm, formatDistance } from "../../lib/distance";
+import { getDistanceKm, formatDistance, fuzzCoord } from "../../lib/distance";
 import {
     sendJoinRequest, getAcceptedRequest, getPendingRequestId,
     blockUser, unblockUser, reportUser, getTrustScore, TrustScore, ReportReason, JoinRequest, getBlockedUserIds, deletePost,
@@ -82,12 +82,12 @@ const LOCATIONS: Record<string, string[]> = {
 };
 
 // Brand colour tokens (Primary blue #3B82F6)
-const INTENTS: { value: Intent; emoji: string; label: string; tint: string; text: string }[] = [
-    { value:"Explore", emoji:"🧭", label:"Explore", tint:"bg-sky-500/12 border-sky-500/25",       text:"text-sky-400" },
-    { value:"Party",   emoji:"🎉", label:"Party",   tint:"bg-pink-500/12 border-pink-500/25",     text:"text-pink-400" },
-    { value:"Chill",   emoji:"🌿", label:"Chill",   tint:"bg-emerald-500/12 border-emerald-500/25", text:"text-emerald-400" },
-    { value:"Study",   emoji:"📚", label:"Study",   tint:"bg-amber-500/12 border-amber-500/25",   text:"text-amber-400" },
-    { value:"Sports",  emoji:"⚡", label:"Sports",  tint:"bg-orange-500/12 border-orange-500/25", text:"text-orange-400" },
+const INTENTS: { value: Intent; emoji: string; label: string; tint: string; text: string; accent: string; soft: string; ink: string }[] = [
+    { value:"Explore", emoji:"🧭", label:"Explore", tint:"bg-sky-500/12 border-sky-500/25",         text:"text-sky-400",     accent:"#38A8E8", soft:"rgba(56,168,232,.14)",  ink:"#06243a" },
+    { value:"Party",   emoji:"🎉", label:"Party",   tint:"bg-pink-500/12 border-pink-500/25",       text:"text-pink-400",    accent:"#EC6A9C", soft:"rgba(236,106,156,.15)", ink:"#ffffff" },
+    { value:"Chill",   emoji:"🌿", label:"Chill",   tint:"bg-emerald-500/12 border-emerald-500/25", text:"text-emerald-400", accent:"#34D399", soft:"rgba(52,211,153,.14)",  ink:"#06281d" },
+    { value:"Study",   emoji:"📚", label:"Study",   tint:"bg-amber-500/12 border-amber-500/25",     text:"text-amber-400",   accent:"#FBBF24", soft:"rgba(251,191,36,.15)",  ink:"#3a2606" },
+    { value:"Sports",  emoji:"⚡", label:"Sports",  tint:"bg-orange-500/12 border-orange-500/25",   text:"text-orange-400",  accent:"#FB923C", soft:"rgba(251,146,60,.15)",  ink:"#3a1d06" },
 ];
 function getIntentStyle(v: Intent) { return INTENTS.find((i) => i.value === v) ?? INTENTS[0]; }
 
@@ -166,7 +166,6 @@ function PostCard({
 
     // Profile photo (loaded once per user)
     const [authorPhoto, setAuthorPhoto] = useState<string | null>(null);
-    const [authorAge, setAuthorAge]     = useState<number | null>(null);
 
     // "🔥 Happening now" if posted in last 30 minutes
     const ageMs       = post.createdAt ? Date.now() - post.createdAt.toMillis() : 0;
@@ -180,52 +179,60 @@ function PostCard({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [post.userId]);
 
-    // Load author profile photo + age once
+    // Load author profile photo once
     useEffect(() => {
         let cancelled = false;
         import("../../lib/profile").then(({ getUserProfile }) => {
             getUserProfile(post.userId).then((p) => {
                 if (cancelled || !p) return;
                 if (p.photoURL) setAuthorPhoto(p.photoURL);
-                if (p.age) setAuthorAge(p.age);
             });
         });
         return () => { cancelled = true; };
     }, [post.userId]);
 
     return (
-        <article className="bg-[#111118] rounded-2xl border border-white/[0.06] overflow-hidden transition-all active:scale-[0.99]">
-            <div className="p-4 space-y-4">
-                {/* Header — avatar, name, trust */}
+        <article className="relative bg-[#141318] rounded-[20px] border border-white/[0.09] overflow-hidden transition-all active:scale-[0.99]">
+            {/* Accent top edge */}
+            <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: style.accent }} />
+
+            <div className="p-[18px] space-y-3.5">
+                {/* Header — photo, first name, trust */}
                 <header className="flex items-start justify-between gap-3">
                     <button
                         onClick={() => onNavigate(`/profile/${post.userId}`)}
-                        className="flex items-center gap-3 flex-1 min-w-0 text-left -m-1 p-1 rounded-lg active:bg-white/5 transition-colors"
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left -m-1 p-1 rounded-xl active:bg-white/5 transition-colors"
                     >
-                        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-base font-semibold text-white shrink-0 overflow-hidden relative">
-                            {authorPhoto ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={authorPhoto} alt={post.userName} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
-                            ) : (
-                                post.userName[0]?.toUpperCase()
-                            )}
+                        <div className="relative shrink-0">
+                            <div
+                                className="relative w-14 h-14 rounded-full flex items-center justify-center text-xl font-medium text-white overflow-hidden"
+                                style={{ border: `2px solid ${style.accent}`, background: "#2a2730" }}
+                            >
+                                {authorPhoto ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={authorPhoto} alt={post.userName} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+                                ) : (
+                                    post.userName[0]?.toUpperCase()
+                                )}
+                            </div>
+                            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#34d27b] border-[2.5px] border-[#141318] animate-pulse" />
                         </div>
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[15px] font-medium text-white truncate">{post.userName}{authorAge ? `, ${authorAge}` : ""}</span>
-                                {trust && trust.metCount > 0 && (
-                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-                    <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2"/></svg>
-                                        {trust.metCount}
-                  </span>
+                                <span className="text-[17px] font-medium text-white truncate">{post.userName.split(" ")[0]}</span>
+                                {trust && trust.metCount > 0 ? (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="w-3 h-3"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                                        {trust.metCount} meetup{trust.metCount !== 1 ? "s" : ""}
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center text-[11px] font-medium text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-full">New here</span>
                                 )}
                             </div>
-                            <div className="flex items-center gap-1 mt-0.5 text-[13px] text-[#A1A1AA]">
-                                <span className={`font-medium ${style.text}`}>{style.emoji} {style.label}</span>
-                                {post.city && <span className="text-[#52525B]">·</span>}
-                                {post.city && <span className="truncate">{post.city}</span>}
-                                {post.distanceKm >= 0 && <span className="text-[#52525B]">·</span>}
-                                {post.distanceKm >= 0 && <span>{formatDistance(post.distanceKm)}</span>}
+                            <div className="flex items-center gap-1.5 mt-1 text-[12.5px] text-[#9a9aa6] min-w-0">
+                                <span className="font-medium shrink-0" style={{ color: style.accent }}>{style.emoji} {style.label}</span>
+                                {post.city && <><span className="text-[#52525B]">·</span><span className="truncate">{post.city}</span></>}
+                                {post.distanceKm >= 0 && <><span className="text-[#52525B]">·</span><span className="shrink-0">{formatDistance(post.distanceKm)}</span></>}
                             </div>
                         </div>
                     </button>
@@ -264,69 +271,48 @@ function PostCard({
                     )}
                 </header>
 
-                {/* Hot badge */}
+                {/* Happening now */}
                 {isHotNew && (
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-400 bg-orange-500/12 border border-orange-500/25 px-2.5 py-1 rounded-full">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-full" style={{ background: style.soft, color: style.accent }}>
                         🔥 Happening now
-                    </div>
+                    </span>
                 )}
 
-                {/* Body */}
-                <p className="text-[15px] text-white leading-relaxed">{post.text}</p>
+                {/* The plan — in the host's own words */}
+                <p className="text-[19px] font-medium text-[#f4f4f6] leading-snug tracking-[-0.2px] break-words">{post.text}</p>
 
-                {/* Meta row — time left + bar */}
-                <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-            <span className={`font-medium ${isUrgent ? "text-red-400" : "text-[#A1A1AA]"}`}>
-              {isUrgent ? "⚠ " : "⏳ "}{timeLeft}
-            </span>
-                        {trust && trust.positiveCount > 0 && (
-                            <span className="text-[#A1A1AA] flex items-center gap-1">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-amber-400"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
-                                {trust.positiveCount} positive
-              </span>
-                        )}
-                    </div>
-                    <div className="h-0.5 w-full bg-white/[0.05] rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full transition-all duration-1000 ${isUrgent ? "bg-red-500/70" : "bg-blue-500/50"}`} style={{ width: `${fraction * 100}%` }} />
-                    </div>
-                </div>
-
-                {/* CTA — Request to join */}
-                {!isOwn && (
-                    <>
+                {/* Foot — time left + CTA */}
+                {!isOwn ? (
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                        <span className={`text-[13px] flex items-center gap-1.5 ${isUrgent ? "text-red-400 font-medium" : "text-[#9a9aa6]"}`}>
+                            {isUrgent ? "⚠" : "⏳"} {timeLeft}
+                        </span>
                         {postActionMsg[post.id] ? (
-                            <div className="w-full py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center text-sm font-semibold text-emerald-400">
-                                {postActionMsg[post.id]}
-                            </div>
+                            <span className="text-sm font-semibold text-emerald-400 text-right">{postActionMsg[post.id]}</span>
                         ) : isAccepted ? (
-                            /* Accepted — big green button, hard to miss */
-                            <button
-                                onClick={() => onJoin(post)}
-                                style={{ minHeight: 52 }}
-                                className="w-full py-3 rounded-2xl bg-emerald-500 text-white text-base font-bold hover:bg-emerald-600 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 animate-pulse"
-                            >
-                                💬 Open chat →
+                            <button onClick={() => onJoin(post)} style={{ minHeight: 44 }}
+                                    className="px-6 rounded-[13px] bg-emerald-500 text-white text-[15px] font-medium hover:bg-emerald-600 active:scale-95 transition-all flex items-center gap-2 animate-pulse">
+                                💬 Open chat
                             </button>
                         ) : (
-                            <button
-                                onClick={() => onJoin(post)}
-                                disabled={isActing}
-                                style={{ minHeight: 44 }}
-                                className={`w-full py-3 rounded-xl text-sm font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${
-                                    hasJoined
-                                        ? "bg-white/5 text-[#A1A1AA] cursor-default border border-white/5"
-                                        : "bg-blue-500 text-white hover:bg-blue-600 shadow-lg shadow-blue-500/20"
-                                }`}
-                            >
+                            <button onClick={() => onJoin(post)} disabled={isActing || hasJoined}
+                                    style={{ minHeight: 44, background: hasJoined ? "rgba(255,255,255,.06)" : style.accent, color: hasJoined ? "#9a9aa6" : style.ink }}
+                                    className="px-6 rounded-[13px] text-[15px] font-medium active:scale-95 transition-all flex items-center gap-2 disabled:active:scale-100">
                                 {isActing
-                                    ? <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                                    : hasJoined ? "⏳ Waiting for reply…" : "Request to join →"}
+                                    ? <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                                    : hasJoined ? "⏳ Waiting…" : <>I&apos;m in <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="M5 12h14M12 5l7 7-7 7"/></svg></>}
                             </button>
                         )}
-                    </>
+                    </div>
+                ) : (
+                    <div className="flex items-center gap-1.5 pt-1 text-[13px] text-[#9a9aa6]">
+                        {isUrgent ? "⚠" : "⏳"} {timeLeft} · your plan
+                    </div>
                 )}
             </div>
+
+            {/* Draining life-bar */}
+            <div className="absolute left-0 bottom-0 h-[3px] transition-all duration-1000" style={{ width: `${fraction * 100}%`, background: style.accent }} />
 
             {/* Report sheet */}
             {reportingPost === post.id && (
@@ -529,14 +515,13 @@ export default function Home() {
             setUser(u);
             if (u) {
                 try {
-                    const { doc, setDoc, getDoc, serverTimestamp: st } = await import("firebase/firestore");
+                    const { doc, setDoc, getDoc, deleteField, serverTimestamp: st } = await import("firebase/firestore");
                     const ref = doc(db, "users", u.uid);
                     const snap = await getDoc(ref);
                     if (!snap.exists()) {
                         await setDoc(ref, {
                             uid: u.uid,
                             displayName: u.displayName ?? "Anonymous",
-                            email: u.email ?? "",
                             photoURL: u.photoURL ?? null,
                             age: null,
                             gender: null,
@@ -557,8 +542,15 @@ export default function Home() {
                             return;
                         }
                         // Always keep the Google photo fresh
-                        if (u.photoURL && data.photoURL !== u.photoURL) {
-                            await setDoc(ref, { photoURL: u.photoURL, updatedAt: st() }, { merge: true });
+                        // Keep the Google photo fresh, and remove the email older
+                        // accounts stored (profiles are readable by every user).
+                        const photoChanged = !!u.photoURL && data.photoURL !== u.photoURL;
+                        if (photoChanged || "email" in data) {
+                            await setDoc(ref, {
+                                ...(photoChanged ? { photoURL: u.photoURL } : {}),
+                                email: deleteField(),
+                                updatedAt: st(),
+                            }, { merge: true });
                         }
                         const { getUserProfile } = await import("../../lib/profile");
                         const prof = await getUserProfile(u.uid);
@@ -612,9 +604,21 @@ export default function Home() {
     }, []);
 
     useEffect(() => {
-        const q = query(collection(db, "posts"), orderBy("createdAt", "desc"));
+        // Only plans that haven't expired yet. Loading every post ever made
+        // would burn through the free Firestore quota as the app grows.
+        const q = query(
+            collection(db, "posts"),
+            where("expiresAt", ">", Timestamp.now()),
+            orderBy("expiresAt", "asc"),
+            limit(300),
+        );
         return onSnapshot(q, (snap) => {
-            setAllPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Post)));
+            const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Post));
+            posts.sort((a, b) => (b.createdAt?.toMillis() ?? Date.now()) - (a.createdAt?.toMillis() ?? Date.now()));
+            setAllPosts(posts);
+            setFeedLoading(false);
+        }, (err) => {
+            console.error("Feed error:", err);
             setFeedLoading(false);
         });
     }, []);
@@ -768,7 +772,6 @@ export default function Home() {
             await saveUserProfile({
                 uid: user.uid,
                 displayName: user.displayName ?? "Anonymous",
-                email: user.email ?? "",
                 photoURL: user.photoURL ?? null,
                 bio: obBio.trim(),
                 interests: obInterests,
@@ -808,7 +811,7 @@ export default function Home() {
                 text: text.trim(), intent,
                 userId: user.uid, userName: user.displayName ?? "Anonymous",
                 createdAt: serverTimestamp(), expiresAt: getExpiresAt(duration),
-                latitude: lat, longitude: lng, city: city.trim() || "Unknown",
+                latitude: fuzzCoord(lat), longitude: fuzzCoord(lng), city: city.trim() || "Unknown",
             });
             setText(""); setPostSuccess(true);
             setTimeout(() => { setPostSuccess(false); setNavTab("feed"); }, 1500);
@@ -840,7 +843,11 @@ export default function Home() {
             setJoinedPosts((prev) => new Set(prev).add(post.id));
             setPostActionMsg((prev) => ({ ...prev, [post.id]: "✓ Request sent! They'll be notified." }));
             setTimeout(() => setPostActionMsg((prev) => { const n = { ...prev }; delete n[post.id]; return n; }), 4000);
-        } catch (e) { console.error(e); }
+        } catch (e) {
+            console.error(e);
+            setPostActionMsg((prev) => ({ ...prev, [post.id]: "Couldn't send — try again" }));
+            setTimeout(() => setPostActionMsg((prev) => { const n = { ...prev }; delete n[post.id]; return n; }), 4000);
+        }
         finally { setActingPost(null); }
     };
 
@@ -1205,7 +1212,6 @@ export default function Home() {
                 await saveUserProfile({
                     uid: user.uid,
                     displayName: user.displayName ?? "Anonymous",
-                    email: user.email ?? "",
                     photoURL: user.photoURL,
                     age: editAge ? parseInt(editAge) : null,
                     bio: editBio.trim(),

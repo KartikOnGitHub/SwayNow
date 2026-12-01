@@ -1,0 +1,201 @@
+rules_version = '2';
+
+// SwayNow — Firestore security rules
+// Paste into Firebase Console → Firestore Database → Rules → Publish.
+// Deploy the matching app code FIRST, then publish these rules.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ──────────────────────────────────────────────
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && request.auth.uid == "879P4czSTUatdIdLYIFtMvYt2qE2"; }
+
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function requestPath(id) { return /databases/$(database)/documents/requests/$(id); }
+    function blockPath(id) { return /databases/$(database)/documents/blocks/$(id); }
+
+    // A banned user can still sign in and read, but cannot create anything.
+    function notBanned() {
+      return !exists(userPath(me())) || get(userPath(me())).data.get("banned", false) != true;
+    }
+
+    // Block documents use the id "<blockerUid>_<blockedUid>".
+    function eitherBlocked(a, b) {
+      return exists(blockPath(a + "_" + b)) || exists(blockPath(b + "_" + a));
+    }
+
+    function isParty(r) { return r.senderUserId == me() || r.receiverUserId == me(); }
+
+    // Join requests use the id "<postId>_<senderUid>", which is also the chat id.
+    function acceptedRequest(id) {
+      return exists(requestPath(id)) && get(requestPath(id)).data.status == "accepted";
+    }
+
+    // ── Users (public profiles) ─────────────────────────────
+    match /users/{userId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.uid == userId
+        && !request.resource.data.keys().hasAny(["banned", "bannedReason", "bannedAt", "email"]);
+
+      // Users edit their own profile but can never touch ban fields or add an email.
+      allow update: if isAdmin() || (
+        signedIn() && me() == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["banned", "bannedReason", "bannedAt", "uid"])
+        && (!("email" in request.resource.data) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["email"]))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ── Posts ───────────────────────────────────────────────
+    match /posts/{postId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn() && notBanned()
+        && request.resource.data.userId == me()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 280
+        && request.resource.data.intent in ["Explore", "Party", "Chill", "Study", "Sports"]
+        && request.resource.data.latitude is number
+        && request.resource.data.longitude is number
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(270, "m");
+
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.userId == me());
+    }
+
+    // ── Join requests (id = postId_senderUid) ───────────────
+    match /requests/{requestId} {
+      allow get: if signedIn() && (resource == null || isParty(resource.data));
+      allow list: if signedIn() && isParty(resource.data);
+
+      allow create: if signedIn() && notBanned()
+        && requestId == request.resource.data.postId + "_" + me()
+        && request.resource.data.senderUserId == me()
+        && request.resource.data.status == "pending"
+        && request.resource.data.receiverUserId != me()
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.userId == request.resource.data.receiverUserId
+        && !eitherBlocked(me(), request.resource.data.receiverUserId);
+
+      // Only the post owner answers, and only the status changes.
+      allow update: if signedIn()
+        && resource.data.receiverUserId == me()
+        && resource.data.status == "pending"
+        && request.resource.data.status in ["accepted", "rejected"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"]);
+
+      allow delete: if signedIn() && resource.data.senderUserId == me();
+    }
+
+    // ── Private chats: only the two people in an accepted request ──
+    match /chats/{chatId}/messages/{messageId} {
+      allow read: if signedIn()
+        && exists(requestPath(chatId))
+        && isParty(get(requestPath(chatId)).data)
+        && get(requestPath(chatId)).data.status == "accepted";
+
+      allow create: if signedIn() && notBanned()
+        && acceptedRequest(chatId)
+        && isParty(get(requestPath(chatId)).data)
+        && request.resource.data.senderId == me()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && !eitherBlocked(get(requestPath(chatId)).data.senderUserId, get(requestPath(chatId)).data.receiverUserId);
+
+      allow update, delete: if false;
+    }
+
+    // ── In-app notifications ────────────────────────────────
+    match /notifications/{notifId} {
+      allow read: if signedIn() && resource.data.toUserId == me();
+
+      allow create: if signedIn() && notBanned()
+        && request.resource.data.fromUserId == me()
+        && request.resource.data.toUserId is string
+        && request.resource.data.toUserId != me()
+        && request.resource.data.type in ["join_request", "request_accepted", "request_rejected", "new_message"]
+        && request.resource.data.read == false
+        && request.resource.data.title is string && request.resource.data.title.size() <= 150
+        && request.resource.data.body is string && request.resource.data.body.size() <= 200
+        && !eitherBlocked(me(), request.resource.data.toUserId);
+
+      allow update: if signedIn() && resource.data.toUserId == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read"]);
+
+      allow delete: if signedIn() && resource.data.toUserId == me();
+    }
+
+    // ── Meetup reviews (id = postId_authorUid) ──────────────
+    // You can only review someone you actually had an accepted request with.
+    match /interactions/{interactionId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && interactionId == request.resource.data.postId + "_" + me()
+        && request.resource.data.userId == me()
+        && request.resource.data.otherUserId is string
+        && request.resource.data.otherUserId != me()
+        && request.resource.data.met is bool
+        && request.resource.data.positive is bool
+        && (!("review" in request.resource.data) || (request.resource.data.review is string && request.resource.data.review.size() <= 500))
+        && (
+          (acceptedRequest(request.resource.data.postId + "_" + me())
+            && get(requestPath(request.resource.data.postId + "_" + me())).data.receiverUserId == request.resource.data.otherUserId)
+          ||
+          (acceptedRequest(request.resource.data.postId + "_" + request.resource.data.otherUserId)
+            && get(requestPath(request.resource.data.postId + "_" + request.resource.data.otherUserId)).data.receiverUserId == me())
+        );
+
+      allow update: if signedIn() && resource.data.userId == me()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["userId", "otherUserId", "postId"])
+        && (!("review" in request.resource.data) || (request.resource.data.review is string && request.resource.data.review.size() <= 500));
+
+      allow delete: if false;
+    }
+
+    // ── Reports (only the admin reads them) ─────────────────
+    match /reports/{reportId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.reportedBy == me());
+
+      allow create: if signedIn()
+        && request.resource.data.reportedBy == me()
+        && request.resource.data.reason in ["spam", "harassment", "inappropriate", "other"];
+
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // ── Blocks (id = blockerUid_blockedUid) ─────────────────
+    match /blocks/{blockId} {
+      allow read: if signedIn()
+        && (resource.data.blockedBy == me() || resource.data.blockedUserId == me());
+
+      allow create: if signedIn()
+        && blockId == me() + "_" + request.resource.data.blockedUserId
+        && request.resource.data.blockedBy == me()
+        && request.resource.data.blockedUserId != me();
+
+      allow delete: if signedIn() && resource.data.blockedBy == me();
+      allow update: if false;
+    }
+
+    // ── Push tokens (written by owner, read only by servers) ─
+    match /fcm_tokens/{userId} {
+      allow read: if false;
+      allow write: if signedIn() && me() == userId;
+    }
+
+    // ── Everything else is closed ───────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
