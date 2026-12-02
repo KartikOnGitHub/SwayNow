@@ -1,43 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
-export default function ChatError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  const router = useRouter();
-
-  return (
-    <main className="min-h-screen bg-[#080808] text-white flex flex-col items-center justify-center px-6">
-      <div className="text-center space-y-5 max-w-sm">
-        <div className="w-14 h-14 rounded-full bg-red-950/50 border border-red-900/40 flex items-center justify-center mx-auto text-xl">
-          💬
-        </div>
-        <div className="space-y-1.5">
-          <h1 className="text-base font-bold">Chat unavailable</h1>
-          <p className="text-sm text-neutral-500">
-            We couldn&apos;t load this chat. The request may have been rejected or expired.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2">
-          <button
-            onClick={() => reset()}
-            className="px-5 py-2.5 rounded-2xl bg-white text-black text-sm font-bold hover:bg-neutral-200 transition-all"
-          >
-            Try again
-          </button>
-          <button
-            onClick={() => router.push("/")}
-            className="px-5 py-2.5 rounded-2xl border border-white/10 text-neutral-400 text-sm font-medium hover:border-white/20 hover:text-white transition-all"
-          >
-            Back to feed
-          </button>
-        </div>
-      </div>
-    </main>
-  );
+export default function ChatError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+    return (
+        <main className="flex min-h-dvh items-center justify-center bg-ground px-6">
+            <div className="w-full max-w-sm rounded-md bg-sheet p-6">
+                <h1 className="text-[22px] font-bold">The chat didn&apos;t load</h1>
+                <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">Check your connection and try again.</p>
+                <div className="mt-5 flex gap-2">
+                    <button type="button" onClick={() => reset()} className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg bg-action text-[15px] font-bold text-white hover:bg-action-deep">Try again</button>
+                    <Link href="/chats" className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg border border-perf text-[15px] font-semibold text-ink no-underline hover:border-ink">All chats</Link>
+                </div>
+            </div>
+        </main>
+    );
 }

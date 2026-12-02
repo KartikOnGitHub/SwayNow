@@ -1,15 +1,12 @@
+import { Logo } from "./components/ui";
+
 export default function Loading() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[#080808]">
-      <div className="space-y-3 text-center">
-        <p
-          className="text-3xl font-black tracking-tight text-white"
-          style={{ letterSpacing: "-0.04em" }}
-        >
-          Sway
-        </p>
-        <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin mx-auto opacity-40" />
-      </div>
-    </main>
-  );
+    return (
+        <main className="flex min-h-dvh items-center justify-center bg-ground">
+            <div className="flex flex-col items-center gap-4">
+                <Logo size={48} title="SwayNow" />
+                <span aria-hidden="true" className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-action border-t-transparent" />
+            </div>
+        </main>
+    );
 }

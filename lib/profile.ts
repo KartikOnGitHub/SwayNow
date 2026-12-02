@@ -16,17 +16,25 @@ export interface UserProfile {
     languages: string[];
     interests: string[];
     bio: string;
+    home?: string | null;          // building id from lib/places, or null
+    createdAt?: Timestamp | null;
     onboardedAt: Timestamp | null;
     updatedAt: Timestamp | null;
+    banned?: boolean;
+    bannedReason?: string;
 }
 
 export const INTEREST_OPTIONS = [
-    "☕ Coffee","🍻 Drinks","🍜 Food","🧭 Exploring","🎨 Art","📚 Reading",
-    "🏀 Basketball","⚽ Football","🏃 Running","🧗 Climbing","🚴 Cycling","🏋️ Gym",
-    "🎮 Gaming","🎸 Music","🎬 Movies","📷 Photography","💃 Dancing","🧘 Yoga",
-    "🌍 Travel","🗣️ Languages","💻 Tech","📈 Startups","🐶 Animals","🌱 Nature",
-    "🛹 Skating","🎤 Nightlife","🧩 Board games","✏️ Studying",
+    "Coffee", "Food", "Cooking", "Drinks", "Walks", "Running", "Gym", "Football",
+    "Basketball", "Badminton", "Climbing", "Cycling", "Yoga", "Dancing", "Board games",
+    "Gaming", "Music", "Concerts", "Techno", "Movies", "Photography", "Art", "Reading",
+    "Studying", "Languages", "Travel", "Tech", "Startups", "Nature", "Animals",
 ];
+
+/** Older profiles stored interests with an emoji in front ("☕ Coffee"). */
+export function cleanLabel(s: string): string {
+    return s.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+}
 
 export const LANGUAGE_OPTIONS = [
     "English","German","French","Spanish","Italian","Portuguese","Dutch",

@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User } from "firebase/auth";
-import {
-    collection, query, where, orderBy,
-    onSnapshot, updateDoc, doc, Timestamp,
-} from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { collection, doc, onSnapshot, orderBy, query, Timestamp, updateDoc, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import AppShell, { PageHeader, useSway } from "../components/AppShell";
+import { Icon, IconName, Spinner } from "../components/ui";
 
 interface Notif {
     id: string;
@@ -20,122 +18,85 @@ interface Notif {
 }
 
 export default function NotificationsPage() {
+    return (
+        <AppShell active="notifications">
+            <Notifications />
+        </AppShell>
+    );
+}
+
+const ICONS: Record<string, IconName> = {
+    join_request: "people",
+    request_accepted: "check",
+    request_rejected: "x",
+    new_message: "chat",
+};
+
+function ago(ts: Timestamp | null): string {
+    if (!ts) return "";
+    const mins = Math.floor((Date.now() - ts.toMillis()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs} h ago`;
+    return `${Math.floor(hrs / 24)} d ago`;
+}
+
+function Notifications() {
     const router = useRouter();
-    const [user, setUser]       = useState<User | null>(null);
-    const [notifs, setNotifs]   = useState<Notif[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { user } = useSway();
+    const [list, setList] = useState<Notif[] | null>(null);
 
     useEffect(() => {
-        auth.authStateReady().then(() => {
-            const u = auth.currentUser;
-            if (!u) { router.push("/app"); return; }
-            setUser(u);
-        });
-    }, [router]);
+        const q = query(collection(db, "notifications"), where("toUserId", "==", user.uid), orderBy("createdAt", "desc"));
+        return onSnapshot(q, (snap) => {
+            const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Notif));
+            setList(items);
+            // Clear the badge shortly after the list has been seen.
+            const unread = items.filter((n) => !n.read);
+            if (unread.length) setTimeout(() => unread.forEach((n) => updateDoc(doc(db, "notifications", n.id), { read: true }).catch(() => {})), 1500);
+        }, () => setList([]));
+    }, [user.uid]);
 
-    useEffect(() => {
-        if (!user) return;
-        const q = query(
-            collection(db, "notifications"),
-            where("toUserId", "==", user.uid),
-            orderBy("createdAt", "desc")
-        );
-        const unsub = onSnapshot(q, (snap) => {
-            const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Notif));
-            setNotifs(list);
-            setLoading(false);
-            // Mark all unread as read shortly after viewing (clears the bell badge)
-            const unread = list.filter((n) => !n.read);
-            if (unread.length > 0) {
-                setTimeout(() => {
-                    unread.forEach((n) => {
-                        updateDoc(doc(db, "notifications", n.id), { read: true }).catch(() => {});
-                    });
-                }, 1500);
-            }
-        });
-        return () => unsub();
-    }, [user]);
-
-    const markRead = async (id: string) => {
-        await updateDoc(doc(db, "notifications", id), { read: true }).catch(() => {});
+    const open = (n: Notif) => {
+        if (!n.read) updateDoc(doc(db, "notifications", n.id), { read: true }).catch(() => {});
+        if (n.type === "join_request") router.push("/plans");
+        else if (n.data?.chatId) router.push(`/chat/${n.data.chatId}`);
     };
-
-    const handleTap = (notif: Notif) => {
-        markRead(notif.id);
-        if (notif.type === "join_request") router.push("/requests");
-        else if (notif.data?.chatId) router.push(`/chat/${notif.data.chatId}`);
-    };
-
-    const fmt = (ts: Timestamp | null) => {
-        if (!ts) return "";
-        const diff = Date.now() - ts.toMillis();
-        const mins = Math.floor(diff / 60000);
-        if (mins < 1) return "just now";
-        if (mins < 60) return `${mins}m ago`;
-        const hrs = Math.floor(mins / 60);
-        if (hrs < 24) return `${hrs}h ago`;
-        return `${Math.floor(hrs / 24)}d ago`;
-    };
-
-    const iconForType = (type: string) => {
-        if (type === "join_request") return "👋";
-        if (type === "request_accepted") return "🎉";
-        if (type === "new_message") return "💬";
-        return "🔔";
-    };
-
-    const unreadCount = notifs.filter((n) => !n.read).length;
 
     return (
-        <main className="min-h-screen bg-[#0B0B0F] text-white">
-            <header className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-white/[0.06] bg-[#0B0B0F]/90 backdrop-blur-md">
-                <button onClick={() => router.back()} className="text-sm text-[#A1A1AA] hover:text-white transition-colors px-2">← Back</button>
-                <h1 className="text-base font-semibold">Notifications</h1>
-                {unreadCount > 0 && (
-                    <span className="bg-blue-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">{unreadCount}</span>
-                )}
-            </header>
-
-            <div className="max-w-md mx-auto px-4 py-4 space-y-2">
-                {loading && (
-                    <div className="flex justify-center py-16">
-                        <div className="w-5 h-5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
+        <>
+            <PageHeader title="Notifications" />
+            <div className="mx-auto max-w-3xl px-4 pb-12 pt-3 lg:px-8">
+                {list === null && <div className="flex justify-center py-16"><Spinner className="text-action" /></div>}
+                {list?.length === 0 && (
+                    <div className="rounded-md border-2 border-dashed border-perf p-6">
+                        <h2 className="text-[18px] font-bold">Nothing yet</h2>
+                        <p className="mt-1.5 text-[15px] leading-[1.45] text-ink-2">You&apos;ll see it here when someone asks to join your plan, says yes to you, or sends you a message.</p>
                     </div>
                 )}
-
-                {!loading && notifs.length === 0 && (
-                    <div className="text-center py-20 space-y-3">
-                        <div className="w-16 h-16 mx-auto rounded-2xl bg-white/5 flex items-center justify-center text-2xl">🔔</div>
-                        <p className="text-white font-semibold">No notifications yet</p>
-                        <p className="text-sm text-[#A1A1AA]">You'll get notified when someone joins your post or sends you a message</p>
-                    </div>
+                {list && list.length > 0 && (
+                    <ul className="overflow-hidden rounded-md bg-sheet shadow-[0_1px_1px_rgb(20_27_60/0.08)]">
+                        {list.map((n) => (
+                            <li key={n.id} className="border-b border-hair last:border-0">
+                                <button type="button" onClick={() => open(n)} className={`flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-ground/60 ${n.read ? "" : "bg-action-soft/60"}`}>
+                                    <span className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${n.read ? "bg-ground text-ink-2" : "bg-action text-white"}`}>
+                                        <Icon name={ICONS[n.type] ?? "bell"} size={20} />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-start gap-2">
+                                            <span className="flex-1 text-[15px] font-bold">{n.title.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim()}</span>
+                                            <span className="shrink-0 pt-0.5 text-[13px] text-ink-2">{ago(n.createdAt)}</span>
+                                        </span>
+                                        <span className="mt-0.5 block text-[14px] leading-[1.4] text-ink-2">{n.body}</span>
+                                    </span>
+                                    {!n.read && <span className="sr-only">Unread</span>}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
                 )}
-
-                {notifs.map((notif) => (
-                    <button key={notif.id} onClick={() => handleTap(notif)}
-                            style={{ minHeight: 72 }}
-                            className={`w-full flex items-start gap-3 rounded-2xl p-4 text-left active:scale-[0.99] transition-all border ${
-                                notif.read
-                                    ? "bg-[#111118] border-white/[0.04]"
-                                    : "bg-blue-500/8 border-blue-500/20"
-                            }`}>
-                        <div className="w-10 h-10 rounded-full bg-white/8 flex items-center justify-center text-lg shrink-0 mt-0.5">
-                            {iconForType(notif.type)}
-                        </div>
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                            <div className="flex items-start justify-between gap-2">
-                                <p className={`text-sm font-semibold ${notif.read ? "text-white" : "text-white"}`}>{notif.title}</p>
-                                <span className="text-xs text-[#52525B] shrink-0 mt-0.5">{fmt(notif.createdAt)}</span>
-                            </div>
-                            <p className="text-sm text-[#A1A1AA] leading-relaxed">{notif.body}</p>
-                        </div>
-                        {!notif.read && (
-                            <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0 mt-2" />
-                        )}
-                    </button>
-                ))}
             </div>
-        </main>
+        </>
     );
 }

@@ -6,16 +6,16 @@ export default function PrivacyPage() {
     const router = useRouter();
 
     return (
-        <main className="min-h-screen bg-[#080808] text-white">
-            <header className="sticky top-0 z-10 flex items-center gap-3 px-5 py-4 border-b border-white/5 bg-[#080808]/90 backdrop-blur">
-                <button onClick={() => router.back()} className="text-neutral-500 hover:text-white text-sm transition-colors">← Back</button>
-                <h1 className="text-base font-bold">Privacy Policy</h1>
+        <main className="min-h-dvh bg-ground text-ink">
+            <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-ground/95 px-3 py-2 backdrop-blur">
+                <button onClick={() => router.back()} aria-label="Back" className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-ink/[0.06]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+                <h1 className="text-[18px] font-bold">Privacy Policy</h1>
             </header>
 
-            <div className="max-w-2xl mx-auto px-5 py-8 space-y-6 text-sm text-neutral-300 leading-relaxed">
+            <div className="mx-auto max-w-2xl space-y-7 px-5 py-8 text-[16px] leading-[1.6] text-ink-2">
 
                 <div>
-                    <p className="text-neutral-500 text-xs">Last updated: April 26, 2026</p>
+                    <p className="text-[14px] text-ink-2">Last updated: December 2, 2026</p>
                 </div>
 
                 <Section title="1. Introduction">
@@ -24,16 +24,16 @@ export default function PrivacyPage() {
 
                 <Section title="2. Information We Collect">
                     <p className="mb-3">We collect the following information when you use SwayNow:</p>
-                    <ul className="space-y-2 list-disc pl-5 marker:text-neutral-600">
-                        <li><strong className="text-white">Account information:</strong> name, email address, profile photo (provided via Google Sign-In).</li>
-                        <li><strong className="text-white">Location data:</strong> GPS coordinates (latitude and longitude) when you create or browse posts. Used to show nearby content within a 5 km radius.</li>
-                        <li><strong className="text-white">Content you create:</strong> posts, messages, city tags, intent labels, reviews, and interactions with other users.</li>
-                        <li><strong className="text-white">Usage data:</strong> requests, accepts, rejects, blocks, reports, and meeting feedback.</li>
+                    <ul className="space-y-2 list-disc pl-5 marker:text-ink-2">
+                        <li><strong className="text-ink">Account information:</strong> your first name, profile photo (if you sign in with Google) and email address. Your email is used only for signing in and is never shown to other users.</li>
+                        <li><strong className="text-ink">Location data:</strong> your device location while you use the app, to show plans near you. When you post a plan or mark yourself as free, we store only a rounded location (a grid of roughly 300 metres), never your exact position.</li>
+                        <li><strong className="text-ink">Content you create:</strong> plans, &quot;I&apos;m free&quot; statuses, messages, meeting spots you share in a chat, reviews, and the building you choose on your profile.</li>
+                        <li><strong className="text-ink">Usage data:</strong> requests, accepts, rejects, blocks, reports, and meeting feedback.</li>
                     </ul>
                 </Section>
 
                 <Section title="3. How We Use Your Information">
-                    <ul className="space-y-2 list-disc pl-5 marker:text-neutral-600">
+                    <ul className="space-y-2 list-disc pl-5 marker:text-ink-2">
                         <li>To match you with nearby users and posts.</li>
                         <li>To enable real-time communication after a join request is accepted.</li>
                         <li>To display public profile information including your name, posts, and reviews.</li>
@@ -43,14 +43,15 @@ export default function PrivacyPage() {
                 </Section>
 
                 <Section title="4. Location Data">
-                    SwayNow requires access to your device&apos;s location to function. Your precise GPS coordinates are stored only with posts you create, and only used to calculate distance to other users for the duration of the post (max 4 hours). You can revoke location access at any time via your browser settings.
+                    SwayNow asks for your device location to show plans near you. Your exact position is never stored with plans or statuses: we round it to a grid of roughly 300 metres first. If you choose to add a map pin when sharing a meeting spot in a chat, that exact pin is visible only to the other person in that chat. You can turn off location access at any time in your browser settings.
                 </Section>
 
                 <Section title="5. Public Information">
-                    The following information is visible to other SwayNow users:
-                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
-                        <li>Your display name and profile photo</li>
-                        <li>Posts you create (text, intent, city, location, expiry)</li>
+                    The following information is visible to other signed-in SwayNow users. A plan you post can also be opened by anyone who has its link, so it can be shared to group chats:
+                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
+                        <li>Your first name, profile photo, bio, interests, languages and building</li>
+                        <li>Plans you create (text, times, number of spots, rough area, who is going)</li>
+                        <li>Your &quot;I&apos;m free&quot; status while it is on</li>
                         <li>Reviews other users have written about you</li>
                         <li>Trust score (number of meetings, positive feedback count)</li>
                     </ul>
@@ -62,16 +63,16 @@ export default function PrivacyPage() {
 
                 <Section title="7. Data Sharing">
                     We do not sell, trade, or rent your personal information to third parties. We may share data with:
-                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
-                        <li><strong className="text-white">Other users:</strong> as described in Section 5.</li>
-                        <li><strong className="text-white">Service providers:</strong> Google Firebase for authentication, database, and hosting.</li>
-                        <li><strong className="text-white">Legal authorities:</strong> if required by law or to investigate violations of our Terms.</li>
+                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
+                        <li><strong className="text-ink">Other users:</strong> as described in Section 5.</li>
+                        <li><strong className="text-ink">Service providers:</strong> Google Firebase for authentication, database, and hosting.</li>
+                        <li><strong className="text-ink">Legal authorities:</strong> if required by law or to investigate violations of our Terms.</li>
                     </ul>
                 </Section>
 
                 <Section title="8. Your Rights (GDPR)">
                     If you are in the European Economic Area, you have the right to:
-                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+                    <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
                         <li>Access your personal data</li>
                         <li>Request correction or deletion of your data</li>
                         <li>Object to or restrict processing</li>
@@ -104,10 +105,10 @@ export default function PrivacyPage() {
 
                 <Section title="14. Contact">
                     For privacy questions or requests, contact us at:<br />
-                    <a href="mailto:privacy@sway.app" className="text-white underline">privacy@sway.app</a>
+                    <a href="mailto:privacy@sway.app" className="font-semibold text-ink underline">privacy@sway.app</a>
                 </Section>
 
-                <div className="pt-6 border-t border-white/5 text-xs text-neutral-600">
+                <div className="border-t border-line pt-6 text-[14px] text-ink-2">
                     By using SwayNow, you acknowledge that you have read and understood this Privacy Policy.
                 </div>
             </div>
@@ -118,8 +119,8 @@ export default function PrivacyPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
         <section className="space-y-2">
-            <h2 className="text-base font-bold text-white">{title}</h2>
-            <div className="text-neutral-300 leading-relaxed">{children}</div>
+            <h2 className="text-[19px] font-bold text-ink">{title}</h2>
+            <div className="leading-[1.6] text-ink-2">{children}</div>
         </section>
     );
 }

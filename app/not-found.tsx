@@ -1,45 +1,24 @@
-"use client";
-
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Logo } from "./components/ui";
 
 export default function NotFound() {
-  const router = useRouter();
-
-  return (
-      <main className="min-h-screen bg-[#080808] text-white flex flex-col items-center justify-center px-6">
-        <div className="text-center space-y-6 max-w-sm">
-          {/* Big 404 with subtle shadow */}
-          <div className="space-y-2">
-            <p className="text-7xl font-black tracking-tight" style={{ letterSpacing: "-0.05em" }}>
-              404
-            </p>
-            <div className="h-px w-12 bg-white/20 mx-auto" />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="text-xl font-bold">This page got lost</h1>
-            <p className="text-sm text-neutral-500 leading-relaxed">
-              The page you&apos;re looking for doesn&apos;t exist or has expired — like a SwayNow post.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <button
-                onClick={() => router.push("/")}
-                className="px-6 py-3 rounded-2xl bg-white text-black text-sm font-bold hover:bg-neutral-200 transition-all"
-            >
-              Back to feed
-            </button>
-            <button
-                onClick={() => router.back()}
-                className="px-6 py-3 rounded-2xl border border-white/10 text-neutral-400 text-sm font-medium hover:border-white/20 hover:text-white transition-all"
-            >
-              Go back
-            </button>
-          </div>
-
-          <p className="text-xs text-neutral-700 pt-4">SwayNow</p>
-        </div>
-      </main>
-  );
+    return (
+        <main className="flex min-h-dvh items-center justify-center bg-ground px-6">
+            <div className="w-full max-w-sm">
+                <div className="paper -rotate-1">
+                    <div className="rounded-t-[4px] bg-sheet p-6">
+                        <Logo size={40} title="SwayNow" />
+                        <h1 className="flyer mt-5 text-[40px] leading-none">This page isn&apos;t here</h1>
+                        <p className="mt-3 text-[16px] leading-[1.5] text-ink-2">The link may be old. Plans on SwayNow only last a few hours.</p>
+                    </div>
+                    <div aria-hidden="true" className="flex h-10 gap-0.5">
+                        <div className="relative flex-1"><div className="torn absolute inset-x-0 top-0 h-2 bg-sheet" /></div>
+                        <div className="relative flex-1"><div className="torn absolute inset-x-0 top-0 h-2 bg-sheet" /></div>
+                        <div className="flex-1 rounded-b-[3px] border-t-2 border-dashed border-perf bg-sheet" />
+                    </div>
+                </div>
+                <Link href="/app" className="mt-8 inline-flex min-h-[52px] w-full items-center justify-center rounded-lg bg-action text-[16px] font-bold text-white no-underline hover:bg-action-deep">See what&apos;s on now</Link>
+            </div>
+        </main>
+    );
 }

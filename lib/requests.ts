@@ -12,7 +12,7 @@ import {
     Timestamp,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { buildJoinRequestNotif, buildAcceptedNotif } from "./notifications";
+import { buildJoinRequestNotif } from "./notifications";
 
 // ── Types ──────────────────────────────────────────────────
 
@@ -27,6 +27,7 @@ export interface JoinRequest {
     senderUserName: string;
     receiverUserId: string;
     receiverUserName?: string;   // post creator's name — stored on create
+    senderPhoto?: string | null; // joiner's photo, copied onto the plan when accepted
     status: RequestStatus;
     createdAt: Timestamp | null;
 }
@@ -62,7 +63,8 @@ export async function sendJoinRequest(
     senderUserId: string,
     senderUserName: string,
     receiverUserId: string,
-    receiverUserName?: string
+    receiverUserName?: string,
+    senderPhoto?: string | null
 ): Promise<void> {
     // One request per person per plan. The id doubles as the chat id.
     const ref = doc(db, "requests", chatIdFor(postId, senderUserId));
@@ -73,6 +75,7 @@ export async function sendJoinRequest(
         postText: postText.slice(0, 120),
         senderUserId,
         senderUserName,
+        senderPhoto: senderPhoto ?? null,
         receiverUserId,
         receiverUserName: receiverUserName ?? "",
         status: "pending",
@@ -84,27 +87,14 @@ export async function sendJoinRequest(
         .catch(console.warn);
 }
 
-export async function acceptRequest(requestId: string): Promise<void> {
-    await updateDoc(doc(db, "requests", requestId), { status: "accepted" });
-
-    // Notify the sender
-    try {
-        const snap = await getDoc(doc(db, "requests", requestId));
-        if (snap.exists()) {
-            const data = snap.data();
-            buildAcceptedNotif(
-                data.senderUserId,
-                data.receiverUserId,
-                "Someone",
-                data.postId,
-                data.senderUserId,
-            ).catch(console.warn);
-        }
-    } catch (e) { console.warn(e); }
-}
-
 export async function rejectRequest(requestId: string): Promise<void> {
     await updateDoc(doc(db, "requests", requestId), { status: "rejected" });
+}
+
+/** The person who asked can take a pending request back. */
+export async function cancelRequest(postId: string, senderUserId: string): Promise<void> {
+    const { deleteDoc } = await import("firebase/firestore");
+    await deleteDoc(doc(db, "requests", chatIdFor(postId, senderUserId)));
 }
 
 export async function getAcceptedRequest(
@@ -241,7 +231,8 @@ export async function saveInteraction(
     met: boolean,
     positive: boolean,
     review?: string,
-    authorName?: string
+    authorName?: string,
+    noShow?: boolean
 ): Promise<void> {
     const existing = await getDocs(query(
         collection(db, "interactions"),
@@ -252,6 +243,7 @@ export async function saveInteraction(
         await updateDoc(doc(db, "interactions", existing.docs[0].id), {
             met,
             positive,
+            noShow: !!noShow,
             ...(review     ? { review }     : {}),
             ...(authorName ? { authorName } : {}),
         });
@@ -263,6 +255,7 @@ export async function saveInteraction(
         postId,
         met,
         positive,
+        noShow: !!noShow,
         authorName: authorName ?? "Anonymous",
         ...(review ? { review } : {}),
         createdAt: serverTimestamp(),

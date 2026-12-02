@@ -120,8 +120,8 @@ export function buildAcceptedNotif(
         fromUserId,
         fromUserName,
         type: "request_accepted",
-        title: "Request accepted! 🎉",
-        body: `${fromUserName} accepted your request. Say hi!`,
+        title: `${fromUserName} said yes`,
+        body: "You're in. Say hi and sort out where to meet.",
         data: { type: "request_accepted", chatId },
     });
 }

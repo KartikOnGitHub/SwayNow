@@ -1,12 +1,11 @@
 {
   "name": "SwayNow",
   "short_name": "SwayNow",
-  "description": "Make or join spontaneous plans with people nearby",
+  "description": "Post what you're doing in the next few hours. People nearby can join you.",
   "start_url": "/app",
   "display": "standalone",
-  "background_color": "#080808",
-  "theme_color": "#080808",
-  "orientation": "portrait",
+  "background_color": "#E5E6EA",
+  "theme_color": "#E5E6EA",
   "scope": "/",
   "categories": [
     "social",

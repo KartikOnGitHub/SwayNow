@@ -6,15 +6,15 @@ export default function TermsPage() {
   const router = useRouter();
 
   return (
-      <main className="min-h-screen bg-[#080808] text-white">
-        <header className="sticky top-0 z-10 flex items-center gap-3 px-5 py-4 border-b border-white/5 bg-[#080808]/90 backdrop-blur">
-          <button onClick={() => router.back()} className="text-neutral-500 hover:text-white text-sm transition-colors">← Back</button>
-          <h1 className="text-base font-bold">Terms of Service</h1>
+      <main className="min-h-dvh bg-ground text-ink">
+        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-ground/95 px-3 py-2 backdrop-blur">
+          <button onClick={() => router.back()} aria-label="Back" className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-ink/[0.06]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <h1 className="text-[18px] font-bold">Terms of Service</h1>
         </header>
 
-        <div className="max-w-2xl mx-auto px-5 py-8 space-y-6 text-sm text-neutral-300 leading-relaxed">
+        <div className="mx-auto max-w-2xl space-y-7 px-5 py-8 text-[16px] leading-[1.6] text-ink-2">
 
-          <p className="text-neutral-500 text-xs">Last updated: April 26, 2026</p>
+          <p className="text-[14px] text-ink-2">Last updated: April 26, 2026</p>
 
           <Section title="1. Acceptance of Terms">
             By creating an account or using SwayNow (&quot;the Service&quot;), you agree to be bound by these Terms of Service. If you do not agree, do not use the Service.
@@ -26,7 +26,7 @@ export default function TermsPage() {
 
           <Section title="3. Account">
             You are responsible for:
-            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
               <li>Maintaining the confidentiality of your Google account used to sign in</li>
               <li>All activity that occurs under your account</li>
               <li>Providing accurate, real information about yourself</li>
@@ -36,7 +36,7 @@ export default function TermsPage() {
 
           <Section title="4. User Conduct">
             When using SwayNow, you agree NOT to:
-            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
               <li>Harass, threaten, abuse, or harm other users</li>
               <li>Post content that is illegal, hateful, sexual, violent, or discriminatory</li>
               <li>Send spam, scams, advertising, or unsolicited promotional content</li>
@@ -51,11 +51,11 @@ export default function TermsPage() {
           </Section>
 
           <Section title="5. Meeting in Person — IMPORTANT">
-            <p className="bg-amber-950/30 border border-amber-900/30 rounded-xl px-4 py-3 mb-3 text-amber-200/90">
+            <p className="mb-3 rounded-lg bg-action-soft px-4 py-3 text-ink">
               ⚠️ SwayNow connects you with strangers. <strong>Always exercise caution when meeting people in person.</strong>
             </p>
             By using SwayNow you acknowledge:
-            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
               <li>You meet other users at your own risk</li>
               <li>We do not verify the identity, background, or intentions of users</li>
               <li>You should meet only in public places</li>
@@ -67,7 +67,7 @@ export default function TermsPage() {
 
           <Section title="6. User Content">
             You retain ownership of the content you post. By posting on SwayNow, you grant us a worldwide, non-exclusive, royalty-free license to display, distribute, and use your content within the Service. You represent that:
-            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
               <li>You own or have rights to all content you post</li>
               <li>Your content does not violate any laws or third-party rights</li>
               <li>Reviews you write about other users are honest and based on actual experience</li>
@@ -92,7 +92,7 @@ export default function TermsPage() {
 
           <Section title="11. Limitation of Liability">
             To the maximum extent permitted by law, SwayNow and its operators shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of profits, data, use, goodwill, or other intangible losses, resulting from:
-            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-neutral-600">
+            <ul className="space-y-1 list-disc pl-5 mt-3 marker:text-ink-2">
               <li>Your use of or inability to use the Service</li>
               <li>Any conduct or content of any third party (including other users) on the Service</li>
               <li>Any in-person meetings arranged through the Service</li>
@@ -109,7 +109,7 @@ export default function TermsPage() {
           </Section>
 
           <Section title="14. Privacy">
-            Your use of the Service is also governed by our <a href="/legal/privacy" className="text-white underline">Privacy Policy</a>.
+            Your use of the Service is also governed by our <a href="/legal/privacy" className="font-semibold text-ink underline">Privacy Policy</a>.
           </Section>
 
           <Section title="15. Changes to Terms">
@@ -122,10 +122,10 @@ export default function TermsPage() {
 
           <Section title="17. Contact">
             For questions about these Terms, contact us at:<br />
-            <a href="mailto:hello@sway.app" className="text-white underline">hello@sway.app</a>
+            <a href="mailto:hello@sway.app" className="font-semibold text-ink underline">hello@sway.app</a>
           </Section>
 
-          <div className="pt-6 border-t border-white/5 text-xs text-neutral-600">
+          <div className="border-t border-line pt-6 text-[14px] text-ink-2">
             By using SwayNow, you acknowledge that you have read, understood, and agreed to these Terms of Service.
           </div>
         </div>
@@ -136,8 +136,8 @@ export default function TermsPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
       <section className="space-y-2">
-        <h2 className="text-base font-bold text-white">{title}</h2>
-        <div className="text-neutral-300 leading-relaxed">{children}</div>
+        <h2 className="text-[19px] font-bold text-ink">{title}</h2>
+        <div className="leading-[1.6] text-ink-2">{children}</div>
       </section>
   );
 }

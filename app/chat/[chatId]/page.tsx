@@ -1,400 +1,393 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { onAuthStateChanged, User } from "firebase/auth";
-import {
-	collection, addDoc, query, orderBy, doc, getDoc,
-	onSnapshot, serverTimestamp, Timestamp,
-} from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
-import { blockUser, reportUser, saveInteraction, ReportReason, isBlockedEitherWay } from "@/lib/requests";
+import { addDoc, collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, Timestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import AppShell, { useSway } from "../../components/AppShell";
+import ReportSheet from "../../components/ReportSheet";
+import { Avatar, Icon, MoreIcon, Sheet, Spinner, btn } from "../../components/ui";
 import { buildMessageNotif } from "@/lib/notifications";
+import { Plan, clock, firstName, getPlan, isOpen, startMillis, timeRange } from "@/lib/plans";
+import { getUserProfile } from "@/lib/profile";
+import { blockUser, isBlockedEitherWay, reportUser, saveInteraction, unblockUser } from "@/lib/requests";
 
 interface Message {
-	id: string;
-	chatId: string;
-	senderId: string;
-	senderName: string;
-	text: string;
-	createdAt: Timestamp | null;
+    id: string;
+    senderId: string;
+    senderName: string;
+    text: string;
+    kind?: "text" | "spot" | "checkin";
+    mapUrl?: string;
+    createdAt: Timestamp | null;
 }
 
+const MAP_PREFIX = "https://www.google.com/maps/";
+
 export default function ChatPage() {
-	const params = useParams<{ chatId: string }>();
-	const router = useRouter();
-	const chatId = params?.chatId ?? "";
+    const { chatId } = useParams<{ chatId: string }>();
+    return (
+        <AppShell active="chats" hideMobileNav signInNext={`/chat/${chatId}`}>
+            <Chat chatId={chatId} />
+        </AppShell>
+    );
+}
 
-	const underscoreIdx = chatId.lastIndexOf("_");
-	const postId       = chatId.slice(0, underscoreIdx);
-	const senderUserId = chatId.slice(underscoreIdx + 1);
+function Chat({ chatId }: { chatId: string }) {
+    const sway = useSway();
+    const router = useRouter();
+    const me = sway.user.uid;
+    const postId = chatId.slice(0, chatId.lastIndexOf("_"));
 
-	const [user, setUser]               = useState<User | null>(null);
-	const [ready, setReady]             = useState(false); // true when auth + verify both done
-	const [access, setAccess]           = useState<"ok" | "pending" | "denied">("denied");
-	const [otherUserId, setOtherUserId] = useState("");
-	const [otherName, setOtherName]     = useState("");
-	const [messages, setMessages]       = useState<Message[]>([]);
-	const [text, setText]               = useState("");
-	const [sending, setSending]         = useState(false);
-	const [blockState, setBlockState]   = useState<{ blocked: boolean; iBlockedThem: boolean; theyBlockedMe: boolean }>({ blocked: false, iBlockedThem: false, theyBlockedMe: false });
-	const [showMenu, setShowMenu]       = useState(false);
-	const [showReport, setShowReport]   = useState(false);
-	const [reportReason, setReportReason] = useState<ReportReason>("spam");
-	const [actionMsg, setActionMsg]     = useState("");
-	const [showFeedback, setShowFeedback] = useState(false);
-	const [feedbackDone, setFeedbackDone] = useState(false);
-	const [reviewText, setReviewText]   = useState("");
-	const bottomRef = useRef<HTMLDivElement>(null);
+    const [access, setAccess] = useState<"checking" | "ok" | "pending" | "denied">("checking");
+    const [other, setOther] = useState<{ id: string; name: string; photo: string | null }>({ id: "", name: "", photo: null });
+    const [iAmHost, setIAmHost] = useState(false);
+    const [plan, setPlan] = useState<Plan | null>(null);
+    const [messages, setMessages] = useState<Message[]>([]);
+    const [text, setText] = useState("");
+    const [sending, setSending] = useState(false);
+    const [block, setBlock] = useState({ blocked: false, iBlockedThem: false, theyBlockedMe: false });
+    const [menu, setMenu] = useState(false);
+    const [reporting, setReporting] = useState(false);
+    const [spotOpen, setSpotOpen] = useState(false);
+    const [metOpen, setMetOpen] = useState(false);
+    const [reviewed, setReviewed] = useState(true);
+    const [notice, setNotice] = useState<string | null>(null);
+    const bottom = useRef<HTMLDivElement>(null);
 
-	// Single effect — uses authStateReady so mobile session is fully loaded first
-	useEffect(() => {
-		auth.authStateReady().then(async () => {
-			const u = auth.currentUser;
-			if (!u) { router.push("/app"); return; }
-			setUser(u);
+    // Only the two people in an accepted request can open the chat.
+    useEffect(() => {
+        (async () => {
+            try {
+                const snap = await getDoc(doc(db, "requests", chatId));
+                const req = snap.exists() ? snap.data() : null;
+                if (!req || (req.senderUserId !== me && req.receiverUserId !== me)) { setAccess("denied"); return; }
+                const host = req.receiverUserId === me;
+                setIAmHost(host);
+                const otherId = host ? req.senderUserId : req.receiverUserId;
+                const otherName = firstName(host ? req.senderUserName : req.receiverUserName);
+                setOther({ id: otherId, name: otherName, photo: host ? req.senderPhoto ?? null : null });
+                setAccess(req.status === "accepted" ? "ok" : "pending");
+                getUserProfile(otherId).then((p) => p && setOther((o) => ({ ...o, name: firstName(p.displayName) || o.name, photo: p.photoURL ?? o.photo }))).catch(() => {});
+                getPlan(postId).then(setPlan).catch(() => {});
+                isBlockedEitherWay(me, otherId).then(setBlock).catch(() => {});
+                getDoc(doc(db, "interactions", `${postId}_${me}`)).then((s) => setReviewed(s.exists())).catch(() => {});
+            } catch {
+                setAccess("denied");
+            }
+        })();
+    }, [chatId, me, postId]);
 
-			let resolvedOtherId = "";
+    useEffect(() => {
+        if (access !== "ok") return;
+        return onSnapshot(query(collection(db, "chats", chatId, "messages"), orderBy("createdAt", "asc")), (snap) => {
+            setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Message)));
+            setTimeout(() => bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
+        }, () => setNotice("Couldn't load messages. Check your connection and reopen the chat."));
+    }, [access, chatId]);
 
-			// The join request is stored under the chat id. Only its two people
-			// can read it, so anyone else ends up on the "not available" screen.
-			try {
-				const snap = await getDoc(doc(db, "requests", chatId));
-				const req = snap.exists() ? snap.data() : null;
-				const isSender   = req?.senderUserId === u.uid;
-				const isReceiver = req?.receiverUserId === u.uid;
-				if (!req || (!isSender && !isReceiver)) {
-					setAccess("denied");
-					setReady(true);
-					return;
-				}
-				if (isSender) {
-					resolvedOtherId = req.receiverUserId ?? "";
-					setOtherName(req.receiverUserName || "");
-				} else {
-					resolvedOtherId = req.senderUserId ?? "";
-					setOtherName(req.senderUserName || "");
-				}
-				setOtherUserId(resolvedOtherId);
-				setAccess(req.status === "accepted" ? "ok" : "pending");
-			} catch (e) {
-				console.error("Verify error:", e);
-				setAccess("denied");
-				setReady(true);
-				return;
-			}
+    const send = async (body: { text: string; kind?: Message["kind"]; mapUrl?: string }) => {
+        if (block.blocked || access !== "ok") return false;
+        try {
+            await addDoc(collection(db, "chats", chatId, "messages"), {
+                chatId,
+                senderId: me,
+                senderName: sway.name,
+                text: body.text,
+                kind: body.kind ?? "text",
+                ...(body.mapUrl ? { mapUrl: body.mapUrl } : {}),
+                createdAt: serverTimestamp(),
+            });
+            if (other.id) buildMessageNotif(other.id, me, sway.name, body.kind === "checkin" ? "is at the meeting spot" : body.text, chatId).catch(() => {});
+            return true;
+        } catch (e) {
+            console.error(e);
+            setNotice("Message not sent. Try again.");
+            return false;
+        }
+    };
 
-			// Check if EITHER party blocked the other (bidirectional)
-			if (resolvedOtherId) {
-				try {
-					const result = await isBlockedEitherWay(u.uid, resolvedOtherId);
-					setBlockState(result);
-				} catch { /* allow on error */ }
-			}
+    const sendText = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        const t = text.trim();
+        if (!t || sending) return;
+        setSending(true);
+        setText("");
+        const ok = await send({ text: t.slice(0, 1000) });
+        if (!ok) setText(t);
+        setSending(false);
+    };
 
-			setReady(true);
-		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [postId, senderUserId]);
+    if (access === "checking") return <div className="flex h-dvh items-center justify-center"><Spinner className="text-action" /></div>;
 
-	// Messages listener — starts once chatId is available
-	useEffect(() => {
-		if (!chatId || !ready || access !== "ok") return;
+    if (access !== "ok") {
+        return (
+            <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sheet"><Icon name={access === "pending" ? "clock" : "lock"} size={26} /></span>
+                <h1 className="mt-4 text-[22px] font-bold">{access === "pending" ? "Waiting for a yes" : "This chat isn't available"}</h1>
+                <p className="mt-2 max-w-xs text-[15px] leading-[1.45] text-ink-2">
+                    {access === "pending" ? "The chat opens as soon as the host accepts you." : "Chats are private to the two people in a plan."}
+                </p>
+                <Link href="/app" className={`${btn.primary} mt-5`}>Back to the board</Link>
+            </div>
+        );
+    }
 
-		const q = query(
-			collection(db, "chats", chatId, "messages"),
-			orderBy("createdAt", "asc")
-		);
+    const spots = messages.filter((m) => m.kind === "spot");
+    const spot = spots[spots.length - 1];
+    const now = Date.now();
+    const ended = plan ? !isOpen(plan, now) : false;
+    const nearStart = plan ? now >= startMillis(plan) - 30 * 60_000 && !ended : false;
+    const checkedIn = messages.some((m) => m.kind === "checkin" && m.senderId === me);
+    const name = other.name || "them";
 
-		const unsub = onSnapshot(q, (snap) => {
-			const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Message));
-			setMessages(msgs);
+    return (
+        <div className="flex h-dvh flex-col lg:h-dvh">
+            <header className="shrink-0 border-b border-line bg-sheet">
+                <div className="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2">
+                    <button type="button" onClick={() => router.push("/chats")} aria-label="Back to chats" className={btn.icon}><Icon name="chevronLeft" size={24} strokeWidth={2} /></button>
+                    <Link href={`/profile/${other.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 text-ink no-underline">
+                        <Avatar name={name} photo={other.photo} seed={other.id} size={40} />
+                        <span className="min-w-0">
+                            <span className="block text-[16px] font-bold">{name}</span>
+                            <span className="block truncate text-[13px] text-ink-2">{plan ? `${plan.text.slice(0, 40)}${plan.text.length > 40 ? "…" : ""}, ${clock(startMillis(plan))}` : " "}</span>
+                        </span>
+                    </Link>
+                    <div className="relative">
+                        <button type="button" aria-label="More options" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={btn.icon}><MoreIcon /></button>
+                        {menu && (
+                            <div role="menu" className="absolute right-0 top-12 z-20 min-w-[200px] overflow-hidden rounded-lg bg-sheet py-1 shadow-[0_10px_30px_rgb(20_27_60/0.18)] ring-1 ring-hair">
+                                <button type="button" role="menuitem" onClick={() => { setMenu(false); setMetOpen(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] hover:bg-ground"><Icon name="check" size={18} />How did it go?</button>
+                                {plan && <Link role="menuitem" href={`/p/${plan.id}`} className="flex min-h-[44px] items-center gap-2.5 px-4 text-[15px] text-ink no-underline hover:bg-ground"><Icon name="calendar" size={18} />See the plan</Link>}
+                                <button type="button" role="menuitem" onClick={() => { setMenu(false); setReporting(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] hover:bg-ground"><Icon name="flag" size={18} />Report {name}</button>
+                                <button type="button" role="menuitem" onClick={async () => {
+                                    setMenu(false);
+                                    if (block.iBlockedThem) { await unblockUser(me, other.id).catch(() => {}); setBlock({ blocked: false, iBlockedThem: false, theyBlockedMe: false }); return; }
+                                    if (!confirm(`Block ${name}? Neither of you can send messages here anymore.`)) return;
+                                    await blockUser(me, other.id, name).catch(() => {});
+                                    setBlock({ blocked: true, iBlockedThem: true, theyBlockedMe: false });
+                                }} className="flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] text-danger hover:bg-ground"><Icon name="block" size={18} />{block.iBlockedThem ? "Unblock" : "Block"} {name}</button>
+                            </div>
+                        )}
+                    </div>
+                </div>
 
-			// Fill in other name from messages if still missing
-			const other = msgs.find((m) => m.senderId !== user?.uid);
-			if (other?.senderName && !otherName) setOtherName(other.senderName);
+                <div className="mx-auto flex max-w-3xl items-center gap-3 border-t border-hair px-4 py-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-action-soft text-action"><Icon name="pin" size={21} /></span>
+                    {spot ? (
+                        <>
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] text-ink-2">Meeting spot, from {spot.senderId === me ? "you" : name}</span>
+                                <span className="block truncate text-[15px] font-bold">{spot.text}</span>
+                            </span>
+                            {spot.mapUrl?.startsWith(MAP_PREFIX) && <a href={spot.mapUrl} target="_blank" rel="noopener noreferrer" className={`${btn.quiet} min-h-[40px] px-3 text-[14px]`}>Directions</a>}
+                            <button type="button" onClick={() => setSpotOpen(true)} className={`${btn.text} min-h-[40px] text-[14px]`}>Change</button>
+                        </>
+                    ) : (
+                        <>
+                            <span className="min-w-0 flex-1 text-[14px] leading-[1.35] text-ink-2">
+                                {iAmHost ? "Tell them exactly where to meet." : `${name} will share the exact spot here.`}
+                            </span>
+                            <button type="button" onClick={() => setSpotOpen(true)} className={`${btn.quiet} min-h-[40px] px-3 text-[14px]`}>{iAmHost ? "Share spot" : "Suggest spot"}</button>
+                        </>
+                    )}
+                </div>
+            </header>
 
-			setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
-		}, (err) => {
-			console.error("Messages error:", err);
-			setActionMsg("Couldn't load messages. Check your connection and reopen the chat.");
-		});
+            {notice && <p role="alert" className="shrink-0 bg-danger-soft px-4 py-2 text-center text-[14px] text-danger">{notice}</p>}
 
-		return () => unsub();
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [chatId, ready, access]);
+            {ended && !reviewed && (
+                <button type="button" onClick={() => setMetOpen(true)} className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-3xl items-center gap-3 rounded-lg bg-ink px-4 py-3 text-left text-white">
+                    <span className="flex-1 text-[15px] font-bold">How did it go with {name}?</span>
+                    <span className="text-[14px] font-semibold text-white/80">Tell us</span>
+                </button>
+            )}
 
-	const handleSend = async () => {
-		if (!user || !text.trim() || sending || blockState.blocked || access !== "ok") return;
-		setSending(true);
-		const msgText = text.trim();
-		setText("");
-		try {
-			await addDoc(collection(db, "chats", chatId, "messages"), {
-				chatId,
-				senderId:   user.uid,
-				senderName: user.displayName ?? "Anonymous",
-				text:       msgText,
-				createdAt:  serverTimestamp(),
-			});
-			const notifyId = otherUserId;
-			if (notifyId && notifyId !== user.uid) {
-				buildMessageNotif(notifyId, user.uid, user.displayName ?? "Someone", msgText, chatId)
-					.catch(console.warn);
-			}
-		} catch (e) {
-			console.error(e);
-			setText(msgText);
-			setActionMsg("Message not sent — please try again.");
-		} finally {
-			setSending(false);
-		}
-	};
+            <div role="log" aria-label="Messages" className="flex-1 overflow-y-auto overscroll-contain">
+                <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-2 px-4 py-4">
+                    <p className="mb-1 text-center text-[13px] text-ink-2">
+                        {iAmHost ? `You said yes to ${name}.` : `${name} said yes. You're going.`}{plan ? ` ${timeRange(plan)}.` : ""}
+                    </p>
+                    {messages.map((m) => {
+                        const mine = m.senderId === me;
+                        const at = m.createdAt ? clock(m.createdAt.toMillis()) : "";
+                        if (m.kind === "checkin") {
+                            return <p key={m.id} className="my-1 text-center text-[13px] font-semibold text-live">{mine ? "You" : firstName(m.senderName)} checked in at the spot{at ? ` at ${at}` : ""}</p>;
+                        }
+                        if (m.kind === "spot") {
+                            return <p key={m.id} className="my-1 text-center text-[13px] text-ink-2">{mine ? "You" : firstName(m.senderName)} shared the spot: <span className="font-semibold text-ink">{m.text}</span></p>;
+                        }
+                        return (
+                            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                                <div className={`max-w-[78%] px-3.5 py-2.5 text-[15px] leading-[1.4] break-words ${
+                                    mine ? "rounded-[16px_16px_4px_16px] bg-action text-white" : "rounded-[16px_16px_16px_4px] bg-sheet text-ink"
+                                }`}>
+                                    {m.text}
+                                    <span className={`ml-2 inline-block translate-y-0.5 text-[11px] ${mine ? "text-white/75" : "text-ink-2"}`}>{at}</span>
+                                </div>
+                            </div>
+                        );
+                    })}
+                    {messages.length === 0 && <p className="py-6 text-center text-[15px] text-ink-2">Say hi to {name}.</p>}
+                    <div ref={bottom} />
+                </div>
+            </div>
 
-	const handleBlock = async () => {
-		if (!user || !otherUserId) return;
-		await blockUser(user.uid, otherUserId, otherName || "User");
-		setBlockState({ blocked: true, iBlockedThem: true, theyBlockedMe: false });
-		setActionMsg("User blocked. They can no longer message you.");
-		setShowMenu(false);
-	};
+            <div className="shrink-0 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)]">
+                <div className="mx-auto max-w-3xl px-3 pt-2.5">
+                    {nearStart && !checkedIn && !block.blocked && (
+                        <button type="button" onClick={() => send({ text: "I'm here", kind: "checkin" })}
+                                className={`${btn.secondary} mb-2 w-full min-h-[46px]`}><Icon name="pinCheck" size={20} />I&apos;m here</button>
+                    )}
+                    {block.theyBlockedMe ? (
+                        <p className="py-4 text-center text-[14px] text-ink-2">You can&apos;t message {name} anymore.</p>
+                    ) : block.iBlockedThem ? (
+                        <p className="py-4 text-center text-[14px] text-ink-2">You blocked {name}. Unblock them from the menu to send messages.</p>
+                    ) : (
+                        <form onSubmit={sendText} className="flex items-end gap-2 pb-3">
+                            <label htmlFor="chat-input" className="sr-only">Message {name}</label>
+                            <textarea id="chat-input" value={text} rows={1} maxLength={1000}
+                                      onChange={(e) => setText(e.target.value)}
+                                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); } }}
+                                      placeholder={`Message ${name}`}
+                                      className="max-h-32 min-h-[46px] flex-1 resize-none rounded-[23px] border border-perf bg-sheet px-4 py-3 text-[15px] leading-[1.35] outline-none focus:border-ink" />
+                            <button type="submit" aria-label="Send" disabled={sending || !text.trim()}
+                                    className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-action text-white disabled:opacity-40">
+                                {sending ? <Spinner /> : <Icon name="send" size={20} strokeWidth={2.2} />}
+                            </button>
+                        </form>
+                    )}
+                </div>
+            </div>
 
-	const handleReport = async () => {
-		if (!user) return;
-		try {
-			await reportUser(user.uid, otherUserId, otherName || "User", postId, reportReason);
-			setActionMsg("✓ Report submitted. Our team will review this.");
-			setShowReport(false);
-			setTimeout(() => setActionMsg(""), 4000);
-		} catch (e) {
-			console.error(e);
-			setActionMsg("Report failed — please try again.");
-		}
-	};
+            <SpotSheet open={spotOpen} onClose={() => setSpotOpen(false)} onShare={async (t, mapUrl) => { await send({ text: t, kind: "spot", mapUrl }); }} />
+            <MetSheet open={metOpen} onClose={() => setMetOpen(false)} name={name}
+                      onSave={async (met, positive, review, noShow) => {
+                          await saveInteraction(me, other.id, postId, met, positive, review, sway.name, noShow);
+                          setReviewed(true);
+                          sway.toast({ title: "Thanks for telling us", body: met ? `It shows on ${name}'s track record.` : undefined });
+                      }} />
+            <ReportSheet open={reporting} name={name} onClose={() => setReporting(false)}
+                         onSubmit={async (reason) => { await reportUser(me, other.id, name, postId, reason); sway.toast({ title: "Report sent", body: "Thank you. We'll take a look." }); }} />
+        </div>
+    );
+}
 
-	const handleFeedback = async (met: boolean, positive: boolean) => {
-		if (!user || !otherUserId) return;
-		try {
-			await saveInteraction(user.uid, otherUserId, postId, met, positive,
-				reviewText.trim() || undefined, user.displayName ?? "Anonymous");
-			setFeedbackDone(true);
-			setTimeout(() => setShowFeedback(false), 1500);
-		} catch (e) {
-			console.error("Review failed:", e);
-			setShowFeedback(false);
-			setActionMsg("Couldn't save your review — please try again.");
-		}
-	};
+// ── Share the meeting spot ─────────────────────────────────
 
-	if (!ready) return (
-		<main className="flex min-h-screen flex-col items-center justify-center bg-[#0B0B0F] gap-3">
-			<div className="w-5 h-5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
-			<p className="text-xs text-[#52525B]">Loading chat…</p>
-		</main>
-	);
+function SpotSheet({ open, onClose, onShare }: { open: boolean; onClose: () => void; onShare: (text: string, mapUrl?: string) => Promise<void> }) {
+    const [text, setText] = useState("");
+    const [pin, setPin] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-	if (access !== "ok") return (
-		<main className="flex min-h-screen flex-col items-center justify-center bg-[#0B0B0F] text-white px-6 text-center gap-3">
-			<div className="text-4xl">{access === "pending" ? "⏳" : "🔒"}</div>
-			<h1 className="text-lg font-semibold">
-				{access === "pending" ? "Waiting for a reply" : "This chat isn't available"}
-			</h1>
-			<p className="text-sm text-[#A1A1AA] max-w-xs">
-				{access === "pending"
-					? "The chat opens as soon as your request is accepted."
-					: "Chats are private to the two people in an accepted plan."}
-			</p>
-			<button onClick={() => router.push("/app")}
-			        className="mt-2 text-sm text-blue-400 hover:text-blue-300">Back to SwayNow</button>
-		</main>
-	);
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        setBusy(true);
+        setError(null);
+        let mapUrl: string | undefined;
+        if (pin) {
+            try {
+                const pos = await new Promise<GeolocationPosition>((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 9000, enableHighAccuracy: true }));
+                mapUrl = `${MAP_PREFIX}search/?api=1&query=${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`;
+            } catch {
+                setError("Couldn't get your location. Share the spot as text, or turn location on.");
+                setBusy(false);
+                return;
+            }
+        }
+        await onShare(text.trim().slice(0, 120), mapUrl);
+        setBusy(false);
+        setText("");
+        setPin(false);
+        onClose();
+    };
 
-	const displayName = otherName || "Chat";
+    return (
+        <Sheet open={open} onClose={onClose} label="Share the meeting spot">
+            <form onSubmit={submit} className="px-5 pb-6 pt-3 md:px-6 md:pt-6">
+                <h2 className="text-[20px] font-bold">Where exactly?</h2>
+                <p className="mt-1.5 text-[15px] leading-[1.45] text-ink-2">Only the two of you see this. Pick somewhere public and easy to find.</p>
+                <label htmlFor="spot-text" className="sr-only">Meeting spot</label>
+                <input id="spot-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={120} data-autofocus
+                       placeholder="Gym entrance, house 3"
+                       className="mt-4 min-h-[48px] w-full rounded-lg border border-perf px-4 text-[16px] outline-none focus:border-ink" />
+                <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 text-[15px] leading-[1.4]">
+                    <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="mt-0.5 h-5 w-5 accent-action" />
+                    <span>Add a map pin of where I am now<span className="block text-[13px] text-ink-2">Only if you&apos;re already at the spot.</span></span>
+                </label>
+                {error && <p role="alert" className="mt-2 text-[14px] text-danger">{error}</p>}
+                <button type="submit" disabled={!text.trim() || busy} className={`${btn.primary} mt-4 w-full`}>{busy && <Spinner />}Share spot</button>
+            </form>
+        </Sheet>
+    );
+}
 
-	return (
-		<main className="flex flex-col h-[100dvh] bg-[#0B0B0F] text-white">
-			{/* Header */}
-			<header className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06] bg-[#0B0B0F]/95 backdrop-blur shrink-0">
-				<div className="flex items-center gap-3">
-					<button onClick={() => router.back()}
-					        style={{ minHeight: 36, minWidth: 36 }}
-					        className="flex items-center justify-center text-[#A1A1AA] hover:text-white text-lg">
-						←
-					</button>
-					<div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-sm font-bold text-white shrink-0">
-						{displayName[0]?.toUpperCase() || "?"}
-					</div>
-					<button onClick={() => otherUserId && router.push(`/profile/${otherUserId}`)}
-					        className="font-semibold text-[15px] text-white hover:text-[#A1A1AA] transition-colors">
-						{displayName}
-					</button>
-				</div>
-				<div className="flex items-center gap-1">
-					<button onClick={() => setShowFeedback(true)}
-					        style={{ minHeight: 36 }}
-					        className="text-xs text-[#A1A1AA] hover:text-white border border-white/10 rounded-xl px-3 py-1.5 transition-colors">
-						⭐ Review
-					</button>
-					<div className="relative">
-						<button onClick={() => setShowMenu(v => !v)}
-						        style={{ minHeight: 36, minWidth: 36 }}
-						        className="flex items-center justify-center text-[#A1A1AA] hover:text-white text-xl">⋯</button>
-						{showMenu && (
-							<div className="absolute right-0 top-10 bg-[#1a1a22] border border-white/10 rounded-2xl overflow-hidden shadow-2xl z-20 min-w-[140px]">
-								<button onClick={() => { setShowReport(true); setShowMenu(false); }}
-								        className="w-full text-left px-4 py-3 text-sm text-amber-400 hover:bg-white/5">🚩 Report</button>
-								<button onClick={handleBlock}
-								        className="w-full text-left px-4 py-3 text-sm text-red-400 hover:bg-white/5 border-t border-white/5">🚫 Block</button>
-							</div>
-						)}
-					</div>
-				</div>
-			</header>
+// ── After meeting ──────────────────────────────────────────
 
-			{actionMsg && (
-				<div className="bg-blue-500/10 border-b border-blue-500/20 text-blue-300 text-xs text-center py-2 px-4 shrink-0">
-					{actionMsg}
-				</div>
-			)}
+function MetSheet({ open, onClose, name, onSave }: {
+    open: boolean; onClose: () => void; name: string;
+    onSave: (met: boolean, positive: boolean, review: string | undefined, noShow: boolean) => Promise<void>;
+}) {
+    const [met, setMet] = useState<0 | 1 | 2 | null>(null);
+    const [again, setAgain] = useState<boolean | null>(null);
+    const [note, setNote] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-			{/* Messages */}
-			<div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 overscroll-contain">
-				{messages.length === 0 && (
-					<div className="text-center py-16 space-y-3">
-						<div className="w-16 h-16 mx-auto rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-2xl">💬</div>
-						<p className="text-white font-semibold">You&apos;re connected!</p>
-						<p className="text-sm text-[#A1A1AA]">Say hi to {displayName} 👋</p>
-					</div>
-				)}
-				{messages.map((msg) => {
-					const isMe = msg.senderId === user?.uid;
-					const time = msg.createdAt
-						? new Date(msg.createdAt.seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-						: "";
-					return (
-						<div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
-							<div className="max-w-[78%] space-y-1">
-								<div className={`px-4 py-2.5 rounded-2xl text-[15px] leading-relaxed break-words ${
-									isMe ? "bg-blue-500 text-white rounded-br-sm"
-										: "bg-[#111118] border border-white/[0.06] text-white rounded-bl-sm"
-								}`}>{msg.text}</div>
-								<p className={`text-xs text-[#52525B] px-1 ${isMe ? "text-right" : "text-left"}`}>
-									{isMe ? "You" : (msg.senderName || displayName)} · {time}
-								</p>
-							</div>
-						</div>
-					);
-				})}
-				<div ref={bottomRef} />
-			</div>
+    const option = (on: boolean) => `flex min-h-[50px] w-full items-center rounded-lg border-[1.5px] px-4 text-left text-[16px] font-semibold transition-colors ${on ? "border-ink bg-ink text-white" : "border-perf bg-sheet hover:border-ink"}`;
+    const canSave = met !== null && (met !== 0 || again !== null);
 
-			{/* Input — disabled if blocked (either direction) */}
-			{blockState.theyBlockedMe ? (
-				<div className="shrink-0 border-t border-white/[0.06] px-4 py-5 bg-[#0B0B0F] text-center"
-				     style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}>
-					<p className="text-sm text-[#52525B]">You can no longer message this person.</p>
-				</div>
-			) : blockState.iBlockedThem ? (
-				<div className="shrink-0 border-t border-white/[0.06] px-4 py-4 bg-[#0B0B0F] text-center"
-				     style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
-					<p className="text-sm text-[#52525B]">🚫 You have blocked this user</p>
-					<button
-						onClick={async () => {
-							if (!user || !otherUserId) return;
-							const { unblockUser } = await import("@/lib/requests");
-							await unblockUser(user.uid, otherUserId);
-							setBlockState({ blocked: false, iBlockedThem: false, theyBlockedMe: false });
-							setActionMsg("User unblocked.");
-						}}
-						className="mt-2 text-xs text-blue-400 underline hover:text-blue-300 transition-colors"
-					>
-						Unblock to send messages
-					</button>
-				</div>
-			) : (
-				<div className="shrink-0 border-t border-white/[0.06] px-4 py-3 bg-[#0B0B0F] flex gap-3 items-end"
-				     style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
-          <textarea
-			  value={text}
-	          onChange={(e) => setText(e.target.value)}
-	          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-	          placeholder={`Message ${displayName}…`}
-	          rows={1} maxLength={500}
-	          style={{ minHeight: 44 }}
-	          className="flex-1 bg-[#111118] border border-white/8 rounded-2xl px-4 py-3 text-[15px] text-white placeholder-[#52525B] outline-none focus:border-blue-500 resize-none transition-colors leading-relaxed"
-		  />
-					<button onClick={handleSend} disabled={sending || !text.trim()}
-					        style={{ minHeight: 44, minWidth: 44 }}
-					        className="rounded-2xl bg-blue-500 text-white px-4 font-semibold hover:bg-blue-600 active:scale-95 transition-all disabled:opacity-40 shrink-0 flex items-center justify-center">
-						{sending
-							? <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-							: <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-						}
-					</button>
-				</div>
-			)}
+    const save = async () => {
+        if (!canSave) return;
+        setBusy(true);
+        setError(null);
+        try {
+            if (met === 0) await onSave(true, !!again, note.trim() || undefined, false);
+            else await onSave(false, false, undefined, met === 1);
+            onClose();
+        } catch {
+            setError("Couldn't save. Try again.");
+        } finally {
+            setBusy(false);
+        }
+    };
 
-			{/* Report sheet */}
-			{showReport && (
-				<div className="fixed inset-0 bg-black/80 flex items-end z-40 p-4" onClick={() => setShowReport(false)}>
-					<div className="w-full max-w-md mx-auto bg-[#111118] border border-white/10 rounded-3xl p-6 space-y-4" onClick={e => e.stopPropagation()}>
-						<h2 className="font-semibold text-base text-white">Report this user</h2>
-						<div className="grid grid-cols-2 gap-2">
-							{(["spam","harassment","inappropriate","other"] as ReportReason[]).map((r) => (
-								<button key={r} onClick={() => setReportReason(r)}
-								        style={{ minHeight: 44 }}
-								        className={`rounded-xl text-sm font-medium border capitalize transition-all ${
-											reportReason === r ? "border-blue-500 bg-blue-500/10 text-white" : "border-white/8 text-[#A1A1AA]"
-										}`}>{r}</button>
-							))}
-						</div>
-						<div className="flex gap-2">
-							<button onClick={handleReport} style={{ minHeight: 48 }}
-							        className="flex-1 rounded-xl bg-red-500 text-white text-sm font-semibold">Submit</button>
-							<button onClick={() => setShowReport(false)} style={{ minHeight: 48 }}
-							        className="flex-1 rounded-xl border border-white/10 text-[#A1A1AA] text-sm">Cancel</button>
-						</div>
-					</div>
-				</div>
-			)}
+    return (
+        <Sheet open={open} onClose={onClose} label={`How did it go with ${name}?`}>
+            <div className="px-5 pb-6 pt-3 md:px-6 md:pt-6">
+                <div className="flex items-start">
+                    <h2 id="q-met" className="flyer flex-1 text-[32px] leading-none">Did you two meet?</h2>
+                    <button type="button" onClick={onClose} className={`${btn.text} -mt-2 text-ink-2`}>Later</button>
+                </div>
+                <div role="group" aria-labelledby="q-met" className="mt-4 flex flex-col gap-2">
+                    <button type="button" aria-pressed={met === 0} onClick={() => setMet(0)} className={option(met === 0)}>Yes, we met</button>
+                    <button type="button" aria-pressed={met === 1} onClick={() => setMet(1)} className={option(met === 1)}>{name} didn&apos;t show up</button>
+                    <button type="button" aria-pressed={met === 2} onClick={() => setMet(2)} className={option(met === 2)}>I didn&apos;t go</button>
+                </div>
 
-			{/* Feedback sheet */}
-			{showFeedback && (
-				<div className="fixed inset-0 bg-black/80 flex items-end z-40 p-4" onClick={() => setShowFeedback(false)}>
-					<div className="w-full max-w-md mx-auto bg-[#111118] border border-white/10 rounded-3xl p-6 space-y-4" onClick={e => e.stopPropagation()}>
-						{feedbackDone ? (
-							<div className="text-center py-4 space-y-2">
-								<p className="text-3xl">✅</p>
-								<p className="text-sm text-white font-semibold">Thanks for the review!</p>
-							</div>
-						) : (
-							<>
-								<div className="space-y-1">
-									<h2 className="font-semibold text-base text-white">How did it go?</h2>
-									<p className="text-xs text-[#A1A1AA]">Your review shows on their public profile.</p>
-								</div>
-								<textarea value={reviewText} onChange={e => setReviewText(e.target.value)}
-								          placeholder="Say something… (optional)" maxLength={160} rows={2}
-								          className="w-full bg-[#0B0B0F] border border-white/8 rounded-xl px-4 py-3 text-sm text-white placeholder-[#52525B] outline-none focus:border-blue-500 resize-none transition-colors" />
-								<div className="grid grid-cols-2 gap-2">
-									<button onClick={() => handleFeedback(true, true)} style={{ minHeight: 52 }}
-									        className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-sm font-semibold">
-										✅ Met & great
-									</button>
-									<button onClick={() => handleFeedback(true, false)} style={{ minHeight: 52 }}
-									        className="rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-sm font-semibold">
-										⚠️ Met, mixed
-									</button>
-									<button onClick={() => handleFeedback(false, false)} style={{ minHeight: 48 }}
-									        className="col-span-2 rounded-2xl border border-white/8 text-[#A1A1AA] text-sm font-medium">
-										Didn&apos;t meet up
-									</button>
-								</div>
-							</>
-						)}
-					</div>
-				</div>
-			)}
-		</main>
-	);
+                {met === 0 && (
+                    <>
+                        <h3 id="q-again" className="mt-5 text-[17px] font-bold">Would you meet {name} again?</h3>
+                        <div role="group" aria-labelledby="q-again" className="mt-2.5 grid grid-cols-2 gap-2">
+                            <button type="button" aria-pressed={again === true} onClick={() => setAgain(true)} className={`${option(again === true)} justify-center`}>Yes</button>
+                            <button type="button" aria-pressed={again === false} onClick={() => setAgain(false)} className={`${option(again === false)} justify-center`}>Not really</button>
+                        </div>
+                        <label htmlFor="met-note" className="mt-5 block text-[15px] font-bold">Say something about {name} <span className="font-normal text-ink-2">(optional)</span></label>
+                        <textarea id="met-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} rows={3}
+                                  placeholder="Easy to talk to, brought an extra racket"
+                                  className="mt-2 w-full resize-none rounded-lg border border-perf px-4 py-3 text-[15px] leading-[1.4] outline-none focus:border-ink" />
+                        <p className="mt-1 text-[13px] text-ink-2">Shown on their profile with your first name.</p>
+                    </>
+                )}
+                {met === 1 && <p className="mt-4 rounded-lg bg-ground p-4 text-[15px] leading-[1.45]">Thanks for telling us. A no-show counts on {name}&apos;s record, not yours. If it keeps happening, we step in.</p>}
+                {met === 2 && <p className="mt-4 rounded-lg bg-ground p-4 text-[15px] leading-[1.45]">No problem. Next time, take back your request on the plan so the spot opens for someone else.</p>}
+
+                {error && <p role="alert" className="mt-3 text-[14px] text-danger">{error}</p>}
+                <button type="button" onClick={save} disabled={!canSave || busy} className={`${btn.primary} mt-5 w-full`}>{busy && <Spinner />}Done</button>
+            </div>
+        </Sheet>
+    );
 }

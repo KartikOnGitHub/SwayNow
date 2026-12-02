@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
+/*
+ * SwayNow design tokens.
+ * Ground = the wall plans are pinned to. Sheet = the paper.
+ * Ink = text. Action = the one colour people press.
+ * Brand = the logo blue, used for the logo and for things seen outside the app.
+ */
+@theme {
+  --color-ground: #E5E6EA;
+  --color-ground-deep: #D9DBE1;
+  --color-sheet: #FFFFFF;
+  --color-ink: #141B3C;
+  --color-ink-2: #4A5170;
+  --color-line: #D0D3DB;
+  --color-hair: #E6E8EC;
+  --color-perf: #C3C7D1;
+  --color-action: #2F5FE0;
+  --color-action-deep: #1E46B8;
+  --color-action-soft: #E8EEFF;
+  --color-brand: #4F7FFF;
+  --color-navy: #0E1A4F;
+  --color-live: #1E9E5A;
+  --color-danger: #B42318;
+  --color-danger-soft: #FDECEA;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "kern";
 }
+
+/* The condensed, heavy face used for plan text and headlines. */
+@utility flyer {
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+}
+
+/* The ragged stub left at the top of a torn-off strip. */
+@utility torn {
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 93% 100%, 85% 45%, 76% 90%, 68% 35%, 59% 80%, 50% 40%, 42% 95%, 33% 50%, 24% 100%, 16% 40%, 8% 85%, 0 55%);
+}
+
+/* Soft lift for paper sheets. Uses drop-shadow so torn gaps stay see-through. */
+@utility paper {
+  filter: drop-shadow(0 1px 1px rgb(20 27 60 / 0.10)) drop-shadow(0 8px 14px rgb(20 27 60 / 0.07));
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #C9D7FF;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-sheet { animation: sheet-up 180ms ease-out; }
+.animate-fade { animation: fade-in 150ms ease-out; }
