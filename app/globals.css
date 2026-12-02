@@ -7,8 +7,8 @@
  * Brand = the logo blue, used for the logo and for things seen outside the app.
  */
 @theme {
-  --color-ground: #E5E6EA;
-  --color-ground-deep: #D9DBE1;
+  --color-ground: #EBEEF5;
+  --color-ground-deep: #DCE1EC;
   --color-sheet: #FFFFFF;
   --color-ink: #141B3C;
   --color-ink-2: #4A5170;
@@ -97,5 +97,33 @@ body {
   to { opacity: 1; }
 }
 
+@keyframes tear-off {
+  0% { transform: translateY(0) rotate(0); opacity: 1; }
+  30% { transform: translateY(-3px) rotate(-2deg); opacity: 1; }
+  100% { transform: translateY(46px) rotate(16deg); opacity: 0; }
+}
+
+@keyframes live-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(30 158 90 / 0.45); }
+  50% { box-shadow: 0 0 0 5px rgb(30 158 90 / 0); }
+}
+
+@keyframes pop-in {
+  0% { transform: scale(0.96) rotate(var(--tilt, 0deg)); opacity: 0; }
+  100% { transform: scale(1) rotate(var(--tilt, 0deg)); opacity: 1; }
+}
+
 .animate-sheet { animation: sheet-up 180ms ease-out; }
 .animate-fade { animation: fade-in 150ms ease-out; }
+.animate-tear { animation: tear-off 520ms cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+.animate-live { animation: live-ring 2.4s ease-in-out infinite; }
+.animate-pop { animation: pop-in 260ms ease-out both; }
+
+/* A pinned note: slightly crooked, straightens when you point at it. */
+.pinned {
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 180ms ease-out;
+}
+@media (hover: hover) {
+  .pinned:hover { transform: rotate(0deg) translateY(-2px); }
+}

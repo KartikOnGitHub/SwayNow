@@ -4,8 +4,8 @@
   "description": "Post what you're doing in the next few hours. People nearby can join you.",
   "start_url": "/app",
   "display": "standalone",
-  "background_color": "#E5E6EA",
-  "theme_color": "#E5E6EA",
+  "background_color": "#EBEEF5",
+  "theme_color": "#4F7FFF",
   "scope": "/",
   "categories": [
     "social",

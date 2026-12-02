@@ -98,7 +98,7 @@ function Profile({ userId }: { userId: string }) {
     return (
         <>
             <PageHeader title={isMe ? "You" : name} back={isMe ? undefined : () => router.back()}
-                        right={isMe ? <button type="button" onClick={() => setEditing(true)} className={`${btn.text} lg:hidden`}>Edit</button> : undefined} />
+                        right={isMe ? <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-[40px] items-center rounded-lg bg-white px-3.5 text-[15px] font-bold text-ink lg:hidden">Edit</button> : undefined} />
             <div className="mx-auto grid max-w-5xl gap-6 px-4 pb-12 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:px-8">
                 <div className="flex flex-col gap-5">
                     <section className="rounded-md bg-sheet p-5 shadow-[0_1px_1px_rgb(20_27_60/0.08)]">

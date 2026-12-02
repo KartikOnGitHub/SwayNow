@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, Category, clock, createPlan } from "@/lib/plans";
+import { CATEGORIES, Category, PAPER, clock, createPlan } from "@/lib/plans";
 import { fuzzCoord } from "@/lib/distance";
 import { getPlace } from "@/lib/places";
 import { Icon, Sheet, Spinner, btn, chip } from "./ui";
@@ -105,6 +105,7 @@ export default function Composer({
     };
 
     const strips = noLimit ? 1 : spots;
+    const paperColor = PAPER[category ?? "Other"];
 
     return (
         <Sheet open={open} onClose={onClose} label="New plan" size="lg">
@@ -117,7 +118,7 @@ export default function Composer({
             <div className="px-4 pb-5 md:px-6">
                 {/* The note being written, with its strips previewed below */}
                 <div className="paper mt-2">
-                    <div className="rounded-t-[4px] bg-sheet px-4 pb-3 pt-3.5 ring-1 ring-hair">
+                    <div className="rounded-t-[4px] px-4 pb-3 pt-3.5 ring-1 ring-black/5 transition-colors duration-300" style={{ background: paperColor.paper }}>
                         <div className="flex items-baseline justify-between">
                             <label htmlFor="plan-text" className="text-[14px] font-bold text-ink-2">What are you up to?</label>
                             <span className="text-[13px] tabular-nums text-ink-2">{text.length} / 280</span>
@@ -132,7 +133,7 @@ export default function Composer({
                     </div>
                     <div aria-hidden="true" className="flex h-10 gap-0.5">
                         {Array.from({ length: strips }).map((_, i) => (
-                            <div key={i} className="flex flex-1 items-center justify-center rounded-b-[3px] border-t-2 border-dashed border-perf bg-sheet text-[12px] text-ink-2">
+                            <div key={i} style={{ background: paperColor.paper, borderTopColor: paperColor.edge }} className="flex flex-1 items-center justify-center rounded-b-[3px] border-t-2 border-dashed text-[12px] text-ink-2 transition-colors duration-300">
                                 {noLimit ? "Anyone can join" : "Open"}
                             </div>
                         ))}
@@ -144,6 +145,7 @@ export default function Composer({
                     <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
                         {CATEGORIES.map((c) => (
                             <button key={c.value} type="button" aria-pressed={category === c.value} onClick={() => pickCategory(c.value)} className={chip(category === c.value)}>
+                                <span aria-hidden="true" className="h-3 w-3 rounded-full ring-1 ring-black/10" style={{ background: PAPER[c.value].paper }} />
                                 {c.value}
                             </button>
                         ))}

@@ -60,6 +60,13 @@ const PATHS: Record<string, React.ReactNode> = {
     external: <><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
     copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>,
     sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+    coffee: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" /><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" /><path d="M9 3.5c0 1.4 1 1.4 1 2.8M12.5 3.5c0 1.4 1 1.4 1 2.8" /></>,
+    food: <><path d="M8 3v7M5.5 3v4a2.5 2.5 0 0 0 5 0V3M8 10v11" /><path d="M17 21V3c-2 1.5-3 4-3 7v3h3" /></>,
+    walk: <><circle cx="13" cy="4.5" r="1.8" /><path d="M10 21l2.2-6.2L10 12l1-4.2 3 2.2 3 1" /><path d="M12.2 14.8l3 2.2.8 4" /><path d="M11 7.8l-3 2.2-1 3" /></>,
+    sport: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17" /><path d="M7 5.5c2.8 3.6 2.8 9.4 0 13M17 5.5c-2.8 3.6-2.8 9.4 0 13" /></>,
+    study: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z" /></>,
+    bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
+    night: <path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" />,
 };
 
 export type IconName = keyof typeof PATHS;
@@ -106,8 +113,8 @@ export function Avatar({
     name, photo, size = 40, seed, ring, className = "",
 }: { name: string; photo?: string | null; size?: number; seed?: string; ring?: "live" | "dashed" | "white"; className?: string }) {
     const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
-    const ringClass = ring === "live" ? "ring-[2.5px] ring-live ring-offset-2 ring-offset-ground"
-        : ring === "white" ? "ring-2 ring-ground"
+    const ringClass = ring === "live" ? "ring-[2.5px] ring-live ring-offset-2 ring-offset-[var(--ring-offset,var(--color-ground))]"
+        : ring === "white" ? "ring-2 ring-white"
         : "";
     return (
         <span

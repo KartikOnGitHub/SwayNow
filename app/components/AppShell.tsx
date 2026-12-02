@@ -390,26 +390,29 @@ export function PageHeader({ title, back, right }: { title: string; back?: strin
         else if (typeof back === "string") router.push(back);
     };
     return (
-        <header className="sticky top-0 z-20 border-b border-line/70 bg-ground/95 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
-            <div className="mx-auto flex max-w-3xl items-center gap-1 px-2 py-2 lg:px-8 lg:pb-2 lg:pt-10">
+        <header className="bg-brand text-white">
+            <div className="mx-auto flex max-w-5xl items-center gap-1 px-2 pb-5 pt-2 lg:px-8 lg:pb-7 lg:pt-10">
                 {back ? (
-                    <button type="button" onClick={goBack} aria-label="Back" className={btn.icon}><Icon name="chevronLeft" size={24} strokeWidth={2} /></button>
+                    <button type="button" onClick={goBack} aria-label="Back" className="inline-flex h-11 w-11 items-center justify-center rounded-full text-white hover:bg-white/15">
+                        <Icon name="chevronLeft" size={24} strokeWidth={2} />
+                    </button>
                 ) : (
-                    <Link href="/app" aria-label="SwayNow board" className="flex h-11 w-11 items-center justify-center lg:hidden"><Logo size={30} /></Link>
+                    <Link href="/app" aria-label="SwayNow board" className="flex h-11 w-11 items-center justify-center lg:hidden"><Logo size={30} outlined /></Link>
                 )}
-                <h1 className="min-w-0 flex-1 truncate px-1 text-[18px] font-bold lg:flyer lg:text-[44px] lg:leading-none">{title}</h1>
+                <h1 className="flyer min-w-0 flex-1 truncate px-1 text-[30px] leading-tight text-white lg:text-[52px] lg:leading-none">{title}</h1>
                 {right}
-                <BellLink unread={unread} />
+                <BellLink unread={unread} light />
             </div>
         </header>
     );
 }
 
-export function BellLink({ unread }: { unread: number }) {
+export function BellLink({ unread, light = false }: { unread: number; light?: boolean }) {
     return (
-        <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className={`${btn.icon} relative lg:hidden`}>
+        <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+              className={`relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors lg:hidden ${light ? "text-white hover:bg-white/15" : "text-ink hover:bg-ink/[0.06]"}`}>
             <Icon name="bell" size={24} />
-            {unread > 0 && <span aria-hidden="true" className="absolute right-[10px] top-[9px] h-2.5 w-2.5 rounded-full border-2 border-ground bg-action" />}
+            {unread > 0 && <span aria-hidden="true" className={`absolute right-[10px] top-[9px] h-2.5 w-2.5 rounded-full border-2 ${light ? "border-brand bg-white" : "border-ground bg-action"}`} />}
         </Link>
     );
 }

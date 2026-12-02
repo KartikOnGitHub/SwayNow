@@ -21,6 +21,18 @@ export const CATEGORIES: { value: Category; starter: string }[] = [
     { value: "Going out", starter: "Heading out tonight, who's in?" },
 ];
 
+// Each kind of plan is printed on its own colour of paper, like flyers on a notice board.
+export const PAPER: Record<Category, { paper: string; edge: string }> = {
+    Coffee:      { paper: "#F5E6D6", edge: "#D6BFA6" },
+    Food:        { paper: "#FFE2C4", edge: "#E9BC8E" },
+    Walk:        { paper: "#D7F1E0", edge: "#A6D6B8" },
+    Sport:       { paper: "#FFDAD5", edge: "#EBAEA5" },
+    Study:       { paper: "#DDE5FF", edge: "#AFBDEE" },
+    Groceries:   { paper: "#FFF0AD", edge: "#E2CC72" },
+    "Going out": { paper: "#ECDBFF", edge: "#C9ACEC" },
+    Other:       { paper: "#FFFFFF", edge: "#C3C7D1" },
+};
+
 // Posts made before categories existed.
 const LEGACY_INTENTS: Record<string, Category> = {
     Explore: "Walk", Party: "Going out", Chill: "Other", Study: "Study", Sports: "Sport",
