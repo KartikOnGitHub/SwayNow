@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // ── Logo ───────────────────────────────────────────────────
 // White pin on the brand-blue rounded square. `outlined` adds a white ring
@@ -181,8 +182,9 @@ export function Sheet({
         };
     }, [open, onClose]);
 
-    if (!open) return null;
-    return (
+    if (!open || typeof document === "undefined") return null;
+    // Rendered at the end of <body>, so a tilted or shadowed parent can't trap it.
+    return createPortal(
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal="true" aria-label={label}>
             <div className="animate-fade absolute inset-0 bg-ink/45" onClick={onClose} />
             <div
@@ -192,6 +194,56 @@ export function Sheet({
                 <span aria-hidden="true" className="mx-auto mt-2.5 block h-1 w-10 rounded-full bg-perf md:hidden" />
                 {children}
             </div>
-        </div>
+        </div>,
+        document.body,
+    );
+}
+
+// ── Confirm ────────────────────────────────────────────────
+// Used instead of the browser's confirm(), which some phone browsers and
+// in-app browsers (Instagram, Facebook) silently skip.
+
+export function ConfirmSheet({
+    open, title, body, confirmLabel, danger = false, onConfirm, onClose,
+}: {
+    open: boolean;
+    title: string;
+    body?: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => Promise<void> | void;
+    onClose: () => void;
+}) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const run = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            await onConfirm();
+            onClose();
+        } catch {
+            setError("That didn't work. Check your connection and try again.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Sheet open={open} onClose={() => { if (!busy) { setError(null); onClose(); } }} label={title}>
+            <div className="px-5 pb-6 pt-3 md:px-6 md:pt-6">
+                <h2 className="text-[20px] font-bold leading-tight">{title}</h2>
+                {body && <p className="mt-2 text-[15px] leading-[1.45] text-ink-2">{body}</p>}
+                {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-4 py-3 text-[14px] text-danger">{error}</p>}
+                <div className="mt-5 flex gap-2">
+                    <button type="button" onClick={onClose} disabled={busy} className={`${btn.quiet} flex-1`}>Cancel</button>
+                    <button type="button" onClick={run} disabled={busy} data-autofocus
+                            className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-bold text-white disabled:opacity-60 ${danger ? "bg-danger hover:opacity-90" : "bg-action hover:bg-action-deep"}`}>
+                        {busy && <Spinner />}{confirmLabel}
+                    </button>
+                </div>
+            </div>
+        </Sheet>
     );
 }

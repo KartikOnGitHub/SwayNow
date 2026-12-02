@@ -7,7 +7,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/f
 import { db } from "@/lib/firebase";
 import AppShell, { PageHeader, useSway } from "../components/AppShell";
 import PlanCard from "../components/PlanCard";
-import { Avatar, Icon, Spinner, btn } from "../components/ui";
+import { Avatar, ConfirmSheet, Icon, Spinner, btn } from "../components/ui";
 import { Plan, acceptJoin, getPlan, isFull, isOpen, planFromDoc, sharePlan, startLabel, timeRange } from "@/lib/plans";
 import { JoinRequest, TrustScore, cancelRequest, chatIdFor, deletePost, getTrustScore, rejectRequest } from "@/lib/requests";
 
@@ -30,6 +30,7 @@ function Plans() {
     const [sentPlans, setSentPlans] = useState<Record<string, Plan | null>>({});
     const [trust, setTrust] = useState<Record<string, TrustScore>>({});
     const [acting, setActing] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState<Plan | null>(null);
 
     useEffect(() => {
         const u1 = onSnapshot(query(collection(db, "requests"), where("receiverUserId", "==", me), where("status", "==", "pending")), (s) => {
@@ -137,10 +138,7 @@ function Plans() {
                             {openMine.map((p) => (
                                 <PlanCard key={p.id} plan={p} meId={me} href={`/p/${p.id}`}
                                           onShare={async () => { const r = await sharePlan(p); if (r === "copied") sway.toast({ title: "Link copied" }); }}
-                                          onDelete={async () => {
-                                              if (!confirm("Delete this plan?")) return;
-                                              await deletePost(p.id, me).catch(() => sway.toast({ title: "Couldn't delete" }));
-                                          }} />
+                                          onDelete={() => setDeleting(p)} />
                             ))}
                         </div>
                     )}
@@ -173,6 +171,9 @@ function Plans() {
                     )}
                 </section>
             </div>
+            <ConfirmSheet open={!!deleting} title="Delete this plan?" body="It disappears from the board, and people who joined lose it."
+                          confirmLabel="Delete plan" danger onClose={() => setDeleting(null)}
+                          onConfirm={async () => { if (deleting) { await deletePost(deleting.id, me); sway.toast({ title: "Plan deleted" }); } }} />
         </>
     );
 }

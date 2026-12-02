@@ -8,7 +8,7 @@ import { collection, getDocs, limit, orderBy, query, Timestamp, where } from "fi
 import { auth, db } from "@/lib/firebase";
 import AppShell, { PageHeader, useSway } from "../../components/AppShell";
 import ReportSheet from "../../components/ReportSheet";
-import { Avatar, Icon, Sheet, Spinner, btn, chip } from "../../components/ui";
+import { Avatar, ConfirmSheet, Icon, Sheet, Spinner, btn, chip } from "../../components/ui";
 import { INTEREST_OPTIONS, LANGUAGE_OPTIONS, UserProfile, cleanLabel, getUserProfile, saveUserProfile } from "@/lib/profile";
 import { PLACES, getPlace } from "@/lib/places";
 import { Plan, firstName, isOpen, planFromDoc } from "@/lib/plans";
@@ -50,6 +50,8 @@ function Profile({ userId }: { userId: string }) {
     const [editing, setEditing] = useState(false);
     const [editingReview, setEditingReview] = useState<string | null>(null);
     const [reviewText, setReviewText] = useState("");
+    const [confirmBlock, setConfirmBlock] = useState(false);
+    const [deletingReview, setDeletingReview] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -142,11 +144,14 @@ function Profile({ userId }: { userId: string }) {
                         <div className="flex gap-2 px-1">
                             <button type="button" onClick={() => setReporting(true)} className={`${btn.quiet} flex-1`}><Icon name="flag" size={18} />Report</button>
                             <button type="button" onClick={async () => {
-                                if (blocked) { await unblockUser(me, userId).catch(() => {}); setBlocked(false); sway.toast({ title: `${name} is unblocked` }); return; }
-                                if (!confirm(`Block ${name}? You won't see each other's plans or messages.`)) return;
-                                await blockUser(me, userId, name).catch(() => {});
-                                setBlocked(true);
-                                sway.toast({ title: `${name} is blocked` });
+                                if (!blocked) { setConfirmBlock(true); return; }
+                                try {
+                                    await unblockUser(me, userId);
+                                    setBlocked(false);
+                                    sway.toast({ title: `${name} is unblocked` });
+                                } catch {
+                                    sway.toast({ title: "Couldn't unblock", body: "Check your connection and try again." });
+                                }
                             }} className={`${btn.quiet} flex-1`}><Icon name="block" size={18} />{blocked ? "Unblock" : "Block"}</button>
                         </div>
                     )}
@@ -198,11 +203,7 @@ function Profile({ userId }: { userId: string }) {
                                                 {rev.authorId === me && (
                                                     <div className="mt-1 flex gap-1">
                                                         <button type="button" className={`${btn.text} -ml-2 min-h-[36px] text-[14px]`} onClick={() => { setEditingReview(rev.id); setReviewText(rev.text); }}>Edit</button>
-                                                        <button type="button" className={`${btn.text} min-h-[36px] text-[14px] text-danger hover:text-danger`} onClick={async () => {
-                                                            if (!confirm("Delete your review?")) return;
-                                                            await deleteReview(rev.id, me).catch(() => {});
-                                                            setReviews((prev) => prev.filter((r) => r.id !== rev.id));
-                                                        }}>Delete</button>
+                                                        <button type="button" className={`${btn.text} min-h-[36px] text-[14px] text-danger hover:text-danger`} onClick={() => setDeletingReview(rev.id)}>Delete</button>
                                                     </div>
                                                 )}
                                             </>
@@ -242,6 +243,17 @@ function Profile({ userId }: { userId: string }) {
                              }} />
             )}
             {isMe && <EditProfile open={editing} onClose={() => setEditing(false)} />}
+            <ConfirmSheet open={confirmBlock} title={`Block ${name}?`} danger confirmLabel="Block"
+                          body="You won't see each other's plans, and neither of you can send messages. They aren't told."
+                          onClose={() => setConfirmBlock(false)}
+                          onConfirm={async () => { await blockUser(me, userId, name); setBlocked(true); sway.toast({ title: `${name} is blocked` }); }} />
+            <ConfirmSheet open={!!deletingReview} title="Delete your review?" danger confirmLabel="Delete"
+                          onClose={() => setDeletingReview(null)}
+                          onConfirm={async () => {
+                              if (!deletingReview) return;
+                              await deleteReview(deletingReview, me);
+                              setReviews((prev) => prev.filter((r) => r.id !== deletingReview));
+                          }} />
         </>
     );
 }

@@ -7,7 +7,7 @@ import { addDoc, collection, doc, getDoc, onSnapshot, orderBy, query, serverTime
 import { db } from "@/lib/firebase";
 import AppShell, { useSway } from "../../components/AppShell";
 import ReportSheet from "../../components/ReportSheet";
-import { Avatar, Icon, MoreIcon, Sheet, Spinner, btn } from "../../components/ui";
+import { Avatar, ConfirmSheet, Icon, MoreIcon, Sheet, Spinner, btn } from "../../components/ui";
 import { buildMessageNotif } from "@/lib/notifications";
 import { Plan, clock, firstName, getPlan, isOpen, startMillis, timeRange } from "@/lib/plans";
 import { getUserProfile } from "@/lib/profile";
@@ -54,6 +54,7 @@ function Chat({ chatId }: { chatId: string }) {
     const [metOpen, setMetOpen] = useState(false);
     const [reviewed, setReviewed] = useState(true);
     const [notice, setNotice] = useState<string | null>(null);
+    const [confirmBlock, setConfirmBlock] = useState(false);
     const bottom = useRef<HTMLDivElement>(null);
 
     // Only the two people in an accepted request can open the chat.
@@ -163,10 +164,13 @@ function Chat({ chatId }: { chatId: string }) {
                                 <button type="button" role="menuitem" onClick={() => { setMenu(false); setReporting(true); }} className="flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] hover:bg-ground"><Icon name="flag" size={18} />Report {name}</button>
                                 <button type="button" role="menuitem" onClick={async () => {
                                     setMenu(false);
-                                    if (block.iBlockedThem) { await unblockUser(me, other.id).catch(() => {}); setBlock({ blocked: false, iBlockedThem: false, theyBlockedMe: false }); return; }
-                                    if (!confirm(`Block ${name}? Neither of you can send messages here anymore.`)) return;
-                                    await blockUser(me, other.id, name).catch(() => {});
-                                    setBlock({ blocked: true, iBlockedThem: true, theyBlockedMe: false });
+                                    if (!block.iBlockedThem) { setConfirmBlock(true); return; }
+                                    try {
+                                        await unblockUser(me, other.id);
+                                        setBlock({ blocked: false, iBlockedThem: false, theyBlockedMe: false });
+                                    } catch {
+                                        setNotice("Couldn't unblock. Try again.");
+                                    }
                                 }} className="flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] text-danger hover:bg-ground"><Icon name="block" size={18} />{block.iBlockedThem ? "Unblock" : "Block"} {name}</button>
                             </div>
                         )}
@@ -268,6 +272,10 @@ function Chat({ chatId }: { chatId: string }) {
                           setReviewed(true);
                           sway.toast({ title: "Thanks for telling us", body: met ? `It shows on ${name}'s track record.` : undefined });
                       }} />
+            <ConfirmSheet open={confirmBlock} title={`Block ${name}?`} danger confirmLabel="Block"
+                          body="Neither of you can send messages here anymore, and you won't see each other's plans. They aren't told."
+                          onClose={() => setConfirmBlock(false)}
+                          onConfirm={async () => { await blockUser(me, other.id, name); setBlock({ blocked: true, iBlockedThem: true, theyBlockedMe: false }); }} />
             <ReportSheet open={reporting} name={name} onClose={() => setReporting(false)}
                          onSubmit={async (reason) => { await reportUser(me, other.id, name, postId, reason); sway.toast({ title: "Report sent", body: "Thank you. We'll take a look." }); }} />
         </div>

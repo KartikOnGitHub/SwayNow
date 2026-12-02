@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import AppShell, { BellLink, useSway } from "../components/AppShell";
 import PlanCard, { CATEGORY_ICON, RequestState, tiltFor } from "../components/PlanCard";
 import ReportSheet from "../components/ReportSheet";
-import { Avatar, Icon, Logo, Spinner, btn } from "../components/ui";
+import { Avatar, ConfirmSheet, Icon, Logo, Spinner, btn } from "../components/ui";
 import {
     Category, FreeStatus, PAPER, Plan, categoryForFree, clock, isOpen, partOfDay, sharePlan, startMillis,
     subscribeOpenPlans, topFreeFor,
@@ -147,21 +147,21 @@ function Board() {
         if (r === "copied") sway.toast({ title: "Link copied", body: "Anyone with the link can see this plan and ask to join." });
     };
 
-    const remove = async (p: Plan) => {
-        if (!confirm("Delete this plan? People who joined will lose it.")) return;
-        try {
+    const [confirming, setConfirming] = useState<{ kind: "delete" | "block"; plan: Plan } | null>(null);
+    const remove = (p: Plan) => setConfirming({ kind: "delete", plan: p });
+    const block = (p: Plan) => setConfirming({ kind: "block", plan: p });
+
+    const doConfirmed = async () => {
+        if (!confirming) return;
+        const p = confirming.plan;
+        if (confirming.kind === "delete") {
             await deletePost(p.id, me);
             sway.toast({ title: "Plan deleted" });
-        } catch {
-            sway.toast({ title: "Couldn't delete", body: "Try again." });
+        } else {
+            await blockUser(me, p.userId, p.userName);
+            setBlocked((prev) => new Set([...prev, p.userId]));
+            sway.toast({ title: `${p.userName} is blocked`, body: "You won't see each other's plans. Unblock anytime from their profile." });
         }
-    };
-
-    const block = async (p: Plan) => {
-        if (!confirm(`Block ${p.userName}? You won't see each other's plans or messages.`)) return;
-        await blockUser(me, p.userId, p.userName).catch(() => {});
-        setBlocked((prev) => new Set([...prev, p.userId]));
-        sway.toast({ title: `${p.userName} is blocked`, body: "You can unblock them from their profile." });
     };
 
     const requestState = (p: Plan): RequestState => {
@@ -301,6 +301,17 @@ function Board() {
                 </section>
             </div>
 
+            <ConfirmSheet
+                open={!!confirming}
+                title={confirming?.kind === "delete" ? "Delete this plan?" : `Block ${confirming?.plan.userName ?? ""}?`}
+                body={confirming?.kind === "delete"
+                    ? "It disappears from the board, and people who joined lose it."
+                    : "You won't see each other's plans, and neither of you can send messages. They aren't told."}
+                confirmLabel={confirming?.kind === "delete" ? "Delete plan" : "Block"}
+                danger
+                onConfirm={doConfirmed}
+                onClose={() => setConfirming(null)}
+            />
             <ReportSheet
                 open={!!reporting}
                 name={reporting?.userName ?? ""}

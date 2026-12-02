@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Category, PAPER, Plan, isFull, isLive, isOpen, spotsLeft, startLabel, untilLabel } from "@/lib/plans";
 import { formatDistance } from "@/lib/distance";
 import type { TrustScore } from "@/lib/requests";
-import { Avatar, Icon, IconName, LiveDot, MoreIcon, Spinner } from "./ui";
+import { Avatar, Icon, IconName, LiveDot, MoreIcon, Sheet, Spinner } from "./ui";
 
 export type RequestState = "pending" | "accepted" | null;
 
@@ -43,6 +43,7 @@ export default function PlanCard(props: PlanCardProps) {
     const isMine = !!meId && plan.userId === meId;
     const live = isLive(plan);
     const { paper } = PAPER[plan.category];
+    const [menuOpen, setMenuOpen] = useState(false);
 
     const trustLine = isMine ? "Your plan"
         : trust && trust.metCount > 0 ? `Met ${trust.metCount} ${trust.metCount === 1 ? "person" : "people"} here`
@@ -74,7 +75,7 @@ export default function PlanCard(props: PlanCardProps) {
     );
 
     return (
-        <article className="pinned paper group relative focus-within:z-10" style={{ ["--tilt" as string]: `${tilt}deg` }}>
+        <article className="pinned paper group relative" style={{ ["--tilt" as string]: `${tilt}deg`, zIndex: menuOpen ? 30 : undefined }}>
             <span aria-hidden="true" className="absolute -top-[7px] left-1/2 z-[1] -ml-[7px] h-[14px] w-[14px] rounded-full bg-ink shadow-[inset_-2px_-2px_0_rgb(255_255_255/0.22),0_2px_3px_rgb(20_27_60/0.35)]" />
             <div className="relative rounded-t-[4px]" style={{ background: paper }}>
                 {href ? (
@@ -84,7 +85,7 @@ export default function PlanCard(props: PlanCardProps) {
                 ) : (
                     <div className="p-4 pr-12 pt-5">{head}</div>
                 )}
-                <CardMenu {...props} isMine={isMine} />
+                <CardMenu {...props} isMine={isMine} open={menuOpen} setOpen={setMenuOpen} />
             </div>
             <Strips {...props} isMine={isMine} />
         </article>
@@ -216,34 +217,42 @@ function TornStrip({ name, photo, seed, paper }: { name: string; photo: string |
 
 // ── Menu ───────────────────────────────────────────────────
 
-function CardMenu({ isMine, onShare, onReport, onBlock, onDelete, meId }: PlanCardProps & { isMine: boolean }) {
-    const [open, setOpen] = useState(false);
+function CardMenu({ plan, isMine, onShare, onReport, onBlock, onDelete, meId, open, setOpen }: PlanCardProps & { isMine: boolean; open: boolean; setOpen: (v: boolean) => void }) {
     const box = useRef<HTMLDivElement>(null);
+    const [sheet, setSheet] = useState(false);
 
     useEffect(() => {
         if (!open) return;
-        const close = (e: MouseEvent | KeyboardEvent) => {
+        const close = (e: PointerEvent | KeyboardEvent) => {
             if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
         };
-        document.addEventListener("mousedown", close);
+        document.addEventListener("pointerdown", close);
         document.addEventListener("keydown", close);
-        return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-    }, [open]);
+        return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+    }, [open, setOpen]);
 
     if (!meId) return null;
-    const items: { label: string; icon: IconName; run?: () => void; danger?: boolean }[] = isMine
-        ? [{ label: "Share link", icon: "link", run: onShare }, { label: "Delete plan", icon: "trash", run: onDelete, danger: true }]
-        : [{ label: "Share link", icon: "link", run: onShare }, { label: "Report", icon: "flag", run: onReport }, { label: "Block", icon: "block", run: onBlock, danger: true }];
+    const items: { label: string; icon: IconName; run?: () => void; danger?: boolean }[] = (isMine
+        ? [{ label: "Share link", icon: "link" as IconName, run: onShare }, { label: "Delete plan", icon: "trash" as IconName, run: onDelete, danger: true }]
+        : [{ label: "Share link", icon: "link" as IconName, run: onShare }, { label: `Report ${plan.userName}`, icon: "flag" as IconName, run: onReport }, { label: `Block ${plan.userName}`, icon: "block" as IconName, run: onBlock, danger: true }]
+    ).filter((i) => i.run);
+
+    // Phones get a bottom sheet with big buttons; laptops get a small menu.
+    const toggle = () => {
+        const touch = typeof window !== "undefined" && window.matchMedia("(hover: none), (pointer: coarse)").matches;
+        if (touch) setSheet(true);
+        else setOpen(!open);
+    };
 
     return (
         <div ref={box} className="absolute right-1.5 top-2.5">
-            <button type="button" aria-label="More options" aria-expanded={open} onClick={() => setOpen((v) => !v)}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-ink-2 hover:bg-black/[0.06] hover:text-ink">
+            <button type="button" aria-label="More options" aria-expanded={open || sheet} onClick={toggle}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-black/[0.06] hover:text-ink">
                 <MoreIcon size={20} />
             </button>
             {open && (
-                <div role="menu" className="absolute right-0 top-11 z-20 min-w-[170px] overflow-hidden rounded-lg bg-sheet py-1 shadow-[0_10px_30px_rgb(20_27_60/0.18)] ring-1 ring-hair">
-                    {items.filter((i) => i.run).map((i) => (
+                <div role="menu" className="absolute right-0 top-12 z-40 min-w-[190px] overflow-hidden rounded-lg bg-sheet py-1 shadow-[0_10px_30px_rgb(20_27_60/0.18)] ring-1 ring-hair">
+                    {items.map((i) => (
                         <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.run?.(); }}
                                 className={`flex min-h-[44px] w-full items-center gap-2.5 px-4 text-left text-[15px] font-medium hover:bg-ground ${i.danger ? "text-danger" : "text-ink"}`}>
                             <Icon name={i.icon} size={18} />{i.label}
@@ -251,6 +260,20 @@ function CardMenu({ isMine, onShare, onReport, onBlock, onDelete, meId }: PlanCa
                     ))}
                 </div>
             )}
+            <Sheet open={sheet} onClose={() => setSheet(false)} label={`Options for ${plan.userName}'s plan`}>
+                <div className="px-4 pb-4 pt-2">
+                    <p className="truncate px-1 pb-2 text-[14px] text-ink-2">{plan.text}</p>
+                    <div className="overflow-hidden rounded-xl bg-ground">
+                        {items.map((i) => (
+                            <button key={i.label} type="button" onClick={() => { setSheet(false); setTimeout(() => i.run?.(), 60); }}
+                                    className={`flex min-h-[54px] w-full items-center gap-3 border-b border-line/60 px-4 text-left text-[16px] font-semibold last:border-0 active:bg-ground-deep ${i.danger ? "text-danger" : "text-ink"}`}>
+                                <Icon name={i.icon} size={20} />{i.label}
+                            </button>
+                        ))}
+                    </div>
+                    <button type="button" onClick={() => setSheet(false)} className="mt-2 flex min-h-[54px] w-full items-center justify-center rounded-xl bg-ground text-[16px] font-bold text-ink active:bg-ground-deep">Cancel</button>
+                </div>
+            </Sheet>
         </div>
     );
 }

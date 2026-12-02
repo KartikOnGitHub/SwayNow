@@ -95,7 +95,13 @@ export function useFirstRunInstallPrompt(enabled: boolean): [boolean, () => void
         } catch {
             return;
         }
-        const t = setTimeout(() => setShow(true), 4000);
+        // Wait until nothing else is open, so it never covers a sheet the person is using.
+        let t: ReturnType<typeof setTimeout>;
+        const tryShow = () => {
+            if (document.querySelector('[role="dialog"][aria-modal="true"]')) t = setTimeout(tryShow, 3000);
+            else setShow(true);
+        };
+        t = setTimeout(tryShow, 4000);
         return () => clearTimeout(t);
     }, [enabled]);
     return [show, () => setShow(false)];
